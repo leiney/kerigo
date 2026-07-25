@@ -190,6 +190,10 @@ export const ProductDetailPage: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => {
+              const pId = product.productID || (product as any).id || id;
+              navigate(`/vendor/edit-product/${pId}`);
+            }}
             className="border-border text-foreground/70 hover:bg-gray-50 text-xs font-semibold gap-1 shrink-0"
           >
             <Edit3 className="w-3.5 h-3.5" />

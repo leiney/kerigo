@@ -635,7 +635,14 @@ export const ProductsDashboard: React.FC = () => {
 
                 {/* Action Buttons */}
                 <div className="flex items-center gap-1 shrink-0">
-                  <button className="w-7 h-7 rounded-md border border-border flex items-center justify-center hover:bg-gray-50" onClick={(e) => { e.stopPropagation(); /* edit action */ }}>
+                  <button
+                    className="w-7 h-7 rounded-md border border-border flex items-center justify-center hover:bg-gray-50"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const pId = product.productID || (product as any).id;
+                      navigate(`/vendor/edit-product/${pId}`);
+                    }}
+                  >
                     <Pencil className="w-3 h-3 text-foreground/50" />
                   </button>
                   

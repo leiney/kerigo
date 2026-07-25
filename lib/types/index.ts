@@ -425,7 +425,7 @@ export interface ProductReturnPolicyPayload {
 }
 
 export interface ProductInfoPayload {
-  ingredients: string[];
+  ingredients?: string[] | string;
 }
 
 export interface ProductVariantAttributePayload {
@@ -467,11 +467,12 @@ export interface ProductPayload {
   description: string;
   brand?: string | null;
   category: ProductCategoryPayload[];
-  concerns: any[];
+  concerns?: any[];
+  tags?: string[];
   info: ProductInfoPayload | null;
   rating?: number;
   reviewCount?: number;
-  isNew: boolean;
+  isNew?: boolean;
   variants: ProductVariantPayload[];
   taxCodes: string[];
   active: boolean;

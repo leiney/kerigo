@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ChevronDown,
   ChevronRight,
@@ -18,6 +18,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { categoryApi, productApi } from '../../../lib/api';
 import { buildProductFormData, createEmptyProductVariant } from '../../../lib/products';
 import type { CategoryItem, ProductPayload, ProductVariantPayload } from '../../../lib/types';
+import { returnImageUrl } from '../../../config';
 
 const UNITS = [
   'Piece', 'Kilogram (kg)', 'Gram (g)', 'Liter (L)', 'Milliliter (ml)', 'Meter (m)', 'Centimeter (cm)', 'Inch (in)'
@@ -190,6 +191,10 @@ const draftToVariantPayload = (draft: VariantDraft): ProductVariantPayload => ({
 
 export const AddProductPage: React.FC = () => {
   const navigate = useNavigate();
+  const { id } = useParams<{ id?: string }>();
+  const isEditMode = Boolean(id);
+  const [originalProduct, setOriginalProduct] = useState<ProductPayload | null>(null);
+  const [isLoadingProduct, setIsLoadingProduct] = useState(false);
   const [expandedStep, setExpandedStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
@@ -220,8 +225,9 @@ export const AddProductPage: React.FC = () => {
     returnPolicyMessage: '',
   });
 
-  // Variant State
+  // Variant & Media State
   const [mediaImages, setMediaImages] = useState<File[]>([]);
+  const [existingImages, setExistingImages] = useState<string[]>([]);
   const [variants, setVariants] = useState<ProductVariantPayload[]>([]);
   const [showVariantModal, setShowVariantModal] = useState(false);
   const [currentVariant, setCurrentVariant] = useState<VariantDraft>(createEmptyVariantDraft());
@@ -233,6 +239,72 @@ export const AddProductPage: React.FC = () => {
   const updateField = <K extends keyof ProductFormState>(field: K, value: ProductFormState[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
+
+  const removeExistingImage = (index: number) => {
+    setExistingImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  useEffect(() => {
+    if (!id) return;
+    let isMounted = true;
+    setIsLoadingProduct(true);
+
+    const loadProduct = async () => {
+      try {
+        const product = await productApi.getProduct(id);
+        if (!isMounted || !product) return;
+
+        setOriginalProduct(product);
+        const firstVariant = product.variants?.[0];
+        const secondaryVariants = (product.variants || []).slice(1);
+
+        // Gather existing images from product variants
+        const rawImages: string[] = [];
+        (product.variants || []).forEach((v) => {
+          (v.images || []).forEach((img) => {
+            const strImg = String(img);
+            if (strImg && !rawImages.includes(strImg)) {
+              rawImages.push(strImg);
+            }
+          });
+        });
+        setExistingImages(rawImages);
+
+        setFormData({
+          name: product.name || '',
+          category: product.category?.[0]?.name || '',
+          brand: product.brand || '',
+          sku: firstVariant?.sku || '',
+          barcode: firstVariant?.barcode || '',
+          price: firstVariant?.price !== undefined ? String(firstVariant.price) : '',
+          oldPrice: firstVariant?.oldPrice !== undefined ? String(firstVariant.oldPrice) : '',
+          costPrice: '',
+          stock: firstVariant?.stock !== undefined ? String(firstVariant.stock) : '',
+          unit: firstVariant?.unit || '',
+          description: product.description || '',
+          taxCodes: (product.taxCodes || []).join(', '),
+          ingredients: typeof product.info?.ingredients === 'string'
+            ? product.info.ingredients
+            : Array.isArray(product.info?.ingredients)
+            ? product.info.ingredients.join(', ')
+            : '',
+          status: product.active ? 'Active' : 'Inactive',
+          returnPolicy: product.returnPolicy?.isReturnable ? '7 Days Return' : 'No Return',
+          tags: product.tags || [],
+          returnPolicyMessage: product.returnPolicy?.message || '',
+        });
+        setSkuTouched(true);
+        setVariants(secondaryVariants);
+      } catch (err) {
+        console.error('Failed to load product for editing:', err);
+      } finally {
+        if (isMounted) setIsLoadingProduct(false);
+      }
+    };
+
+    void loadProduct();
+    return () => { isMounted = false; };
+  }, [id]);
 
   useEffect(() => {
     if (skuTouched) {
@@ -389,8 +461,10 @@ export const AddProductPage: React.FC = () => {
 
     try {
       const autoSku = buildProductSku(formData.name, formData.category);
+      const firstVariantFromOrig = originalProduct?.variants?.[0];
+
       const productVariant: ProductVariantPayload = {
-        variantID: crypto.randomUUID(),
+        variantID: firstVariantFromOrig?.variantID || crypto.randomUUID(),
         sku: formData.sku.trim() || autoSku,
         barcode: formData.barcode.trim() || '',
         price: toNumber(formData.price),
@@ -399,19 +473,24 @@ export const AddProductPage: React.FC = () => {
         unit: formData.unit.trim() || undefined,
         isNew: true,
         active: formData.status === 'Active',
-        images: mediaImages,
-        attributes: [],
+        images: (existingImages.length > 0 || mediaImages.length > 0)
+          ? [...existingImages, ...mediaImages]
+          : (firstVariantFromOrig?.images || []),
+        attributes: firstVariantFromOrig?.attributes || [],
       };
 
       const variantsToSubmit = [productVariant, ...variants];
 
       const productPayload: ProductPayload = {
+        ...(originalProduct || {}),
+        ...(id ? { productID: id } : {}),
         name: formData.name.trim(),
         description: formData.description.trim(),
-        
+        brand: formData.brand.trim() || null,
         category: [
           {
             name: formData.category.trim(),
+            ...(originalProduct?.category?.[0] || {}),
           },
         ],
         tags: formData.tags,
@@ -421,31 +500,29 @@ export const AddProductPage: React.FC = () => {
             formData.returnPolicy === 'No Return'
               ? (formData.returnPolicyMessage.trim() || 'No return reason not provided.')
               : `${formData.returnPolicy || 'Selected'} applies to this product.`,
+          ...(originalProduct?.returnPolicy || {}),
         },
         active: formData.status === 'Active',
         taxCodes: parseList(formData.taxCodes),
         info: {
           ingredients: parseList(formData.ingredients),
+          ...(originalProduct?.info || {}),
         },
         variants: variantsToSubmit,
       };
 
-      
-      // nimeLog payload na FormData entries for debugging
-      console.log('Product payload (normalized):', productPayload);
+      console.log(id ? 'Patching product payload:' : 'Creating product payload:', productPayload);
       const formPayload = buildProductFormData(productPayload);
-      console.log('FormData entries:');
-      for (const entry of formPayload.entries()) {
-        const [key, value] = entry as [string, any];
-        if (value instanceof File) {
-          console.log(key, 'File:', value.name, value.size, value.type);
-        } else {
-          console.log(key, value);
-        }
+
+      if (id) {
+        await productApi.updateProduct(id, formPayload);
+      } else {
+        await productApi.createProduct(formPayload);
       }
 
-      await productApi.createProduct(formPayload);
       navigate('/vendor/products', { replace: true });
+    } catch (err) {
+      console.error('Failed to save product:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -453,6 +530,7 @@ export const AddProductPage: React.FC = () => {
 
   const isStepValid = (step: number) => {
     switch(step) {
+      case 1: return mediaImages.length > 0 || existingImages.length > 0;
       case 2: return !!formData.name;
       case 3: return !!formData.sku;
       case 4: return !!formData.price;
@@ -467,6 +545,15 @@ export const AddProductPage: React.FC = () => {
   const isVariantStepInvalid = showValidation && !(variants.length > 0) && !isVariantDraftEmpty(currentVariant);
   const categoryOptions = categories.map((category) => ({ value: category.name, label: category.name }));
 
+  if (isLoadingProduct) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-6 gap-3">
+        <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+        <p className="text-sm font-semibold text-foreground/60 animate-pulse">Loading product details...</p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground font-sans antialiased pb-32">
       {/* Header */}
@@ -475,8 +562,10 @@ export const AddProductPage: React.FC = () => {
           <ChevronRight className="w-5 h-5 rotate-180" />
         </button>
         <div className="text-center">
-          <h1 className="font-bold text-lg">Add New Product</h1>
-          <p className="text-[11px] text-foreground/50">Add all the details to create a new product.</p>
+          <h1 className="font-bold text-lg">{isEditMode ? 'Edit Product' : 'Add New Product'}</h1>
+          <p className="text-[11px] text-foreground/50">
+            {isEditMode ? 'Update product details and save changes.' : 'Add all the details to create a new product.'}
+          </p>
         </div>
         <div className="w-8" /> {/* Spacer for balance */}
       </header>
@@ -489,7 +578,7 @@ export const AddProductPage: React.FC = () => {
           <StepHeader 
             number={1} title="Media" 
             isExpanded={expandedStep === 1} 
-            isCompleted={mediaImages.length > 0}
+            isCompleted={mediaImages.length > 0 || existingImages.length > 0}
             isInvalid={showValidation && !isStepValid(1)}
             onClick={() => setExpandedStep((prev) => (prev === 1 ? 0 : 1))} 
           />
@@ -524,18 +613,36 @@ export const AddProductPage: React.FC = () => {
                       <Plus className="w-3 h-3" /> Add more
                     </span>
                   </button>
-                  {mediaImages.length > 0 && (
+                  {(mediaImages.length > 0 || existingImages.length > 0) && (
                     <div className="grid grid-cols-3 gap-3">
-                      {mediaImages.map((image, index) => (
-                        <div key={`${image.name}-${index}`} className="relative rounded-lg overflow-hidden border border-border bg-secondary aspect-square">
-                          <img src={URL.createObjectURL(image)} alt={`Media ${index + 1}`} className="w-full h-full object-cover" />
+                      {existingImages.map((imgId, index) => (
+                        <div key={`existing-${imgId}-${index}`} className="relative rounded-lg overflow-hidden border border-border bg-secondary aspect-square">
+                          <img src={returnImageUrl(imgId)} alt={`Media ${index + 1}`} className="w-full h-full object-cover" />
                           <button
                             type="button"
-                            onClick={() => removeMediaImage(index)}
-                            className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white"
+                            onClick={() => removeExistingImage(index)}
+                            className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
+                          <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded backdrop-blur-xs font-medium">
+                            Saved
+                          </span>
+                        </div>
+                      ))}
+                      {mediaImages.map((image, index) => (
+                        <div key={`new-${image.name}-${index}`} className="relative rounded-lg overflow-hidden border border-border bg-secondary aspect-square">
+                          <img src={URL.createObjectURL(image)} alt={`New Media ${index + 1}`} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => removeMediaImage(index)}
+                            className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="absolute bottom-1 left-1 bg-primary text-white text-[9px] px-1.5 py-0.5 rounded font-medium">
+                            New
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -949,7 +1056,9 @@ export const AddProductPage: React.FC = () => {
           onClick={handleSubmit}
           disabled={isSubmitting}
         >
-          {isSubmitting ? 'Creating Product...' : 'Add Product'}
+          {isSubmitting
+            ? (isEditMode ? 'Saving Changes...' : 'Creating Product...')
+            : (isEditMode ? 'Save Changes' : 'Add Product')}
         </Button>
       </div>
 

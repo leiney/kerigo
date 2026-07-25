@@ -226,6 +226,12 @@ export const productApi = {
     return response.data;
   },
 
+  updateProduct: async (id: string, payload: ProductPayload | FormData): Promise<ProductCreateResponse> => {
+    const formData = payload instanceof FormData ? payload : buildProductFormData(payload);
+    const response = await axiosInstance.patch<ProductCreateResponse>(`/products/${id}/`, formData);
+    return response.data;
+  },
+
   fetchRiderDashboardStats: async () =>{
     const response = await axiosInstance.get("/dashboard/rider/stats")
     return response.data

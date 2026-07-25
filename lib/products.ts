@@ -76,10 +76,14 @@ export const normalizeProductPayload = (payload: ProductPayload): ProductPayload
     return rest;
   })(),
   active: Boolean(payload.active),
-  tags: payload.tags.filter(Boolean),
-  taxCodes: payload.taxCodes.filter(Boolean),
+  tags: (payload.tags || []).filter(Boolean),
+  taxCodes: (payload.taxCodes || []).filter(Boolean),
   info: {
-    ingredients: payload.info.ingredients.filter(Boolean),
+    ingredients: Array.isArray(payload.info?.ingredients)
+      ? payload.info.ingredients.filter(Boolean)
+      : typeof payload.info?.ingredients === 'string' && payload.info.ingredients.trim()
+      ? [payload.info.ingredients.trim()]
+      : [],
   },
   category: payload.category.map((item) => ({
     ...item,

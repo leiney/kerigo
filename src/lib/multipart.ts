@@ -37,18 +37,14 @@ const appendValue = (formData: FormData, key: string, value: unknown) => {
       return;
     }
 
-    if (value.every((item) => isFileLike(item))) {
-      value.forEach((file) => formData.append(`${key}[]`, file as File | Blob));
-      return;
-    }
-
-    if (value.every((item) => !isPlainObject(item) && !Array.isArray(item))) {
-      value.forEach((item) => formData.append(`${key}[]`, String(item)));
-      return;
-    }
-
     value.forEach((item, index) => {
-      appendFlattenedFormData(formData, item, `${key}[${index}]`);
+      if (isFileLike(item)) {
+        formData.append(`${key}[]`, item);
+      } else if (isPlainObject(item)) {
+        appendFlattenedFormData(formData, item, `${key}[${index}]`);
+      } else if (item !== null && item !== undefined) {
+        formData.append(`${key}[]`, String(item));
+      }
     });
     return;
   }

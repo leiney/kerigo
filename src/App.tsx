@@ -292,6 +292,7 @@ export default function App() {
           <Route path='/vendor/add-category' element={protectVendor(<AddCategoryPage />)} />
           <Route path='/vendor/product/:id' element={protectVendor(<ProductDetailPage />)} />
           <Route path='/vendor/add-product' element={protectVendor(<AddProductPage />)} />
+          <Route path='/vendor/edit-product/:id' element={protectVendor(<AddProductPage />)} />
           <Route path='/vendor' element={<Navigate to="/vendor/dashboard" replace />} />
           <Route path='/vendor/' element={<Navigate to="/vendor/dashboard" replace />} />
           <Route path='/vendor/profile' element={protectVendor(<VendorAccountSettings />)} />
