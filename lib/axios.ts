@@ -81,6 +81,9 @@ axiosInstance.interceptors.response.use(
         try {
           if (typeof localStorage !== 'undefined') {
             localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('vendor_profile_cache');
+            localStorage.removeItem('rider_profile_cache');
           }
           useAuthStore.getState().logout();
           

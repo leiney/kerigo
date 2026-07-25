@@ -13,7 +13,7 @@ import { Input, Button, Select } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
-import { UserProfile } from '../../../types';
+import { UserProfile, UserProfileSection } from '../../../types';
 import { PayoutInfo, PayoutMode } from '../../../../lib/types';
 
 const CACHE_KEY = 'vendor_profile_cache';
@@ -31,6 +31,7 @@ export const VendorPayoutDetails: React.FC = () => {
   const [payoutMode, setPayoutMode] = useState<PayoutMode>('mpesa');
 
   const [mpesaPhone, setMpesaPhone] = useState('');
+  const [customInstructions, setCustomInstructions] = useState('');
   const [bankDetails, setBankDetails] = useState({
     bank: '',
     branch: '',
@@ -57,6 +58,9 @@ export const VendorPayoutDetails: React.FC = () => {
           swiftCode: details.swiftCode || '',
           accountName: details.accountName || '',
         });
+      } else if (mode === 'custom') {
+        const instructions = (payout.details as any)?.customInstructions || payout.customInstructions || '';
+        setCustomInstructions(instructions);
       }
     }
   }, []);
@@ -82,6 +86,9 @@ export const VendorPayoutDetails: React.FC = () => {
             swiftCode: details.swiftCode || '',
             accountName: details.accountName || '',
           });
+        } else if (mode === 'custom') {
+          const instructions = (payout.details as any)?.customInstructions || payout.customInstructions || '';
+          setCustomInstructions(instructions);
         }
       } catch (error) {
         console.error('Failed to load payout details:', error);
@@ -100,7 +107,10 @@ export const VendorPayoutDetails: React.FC = () => {
         mode: payoutMode,
         details: payoutMode === 'mpesa'
           ? { phoneNo: mpesaPhone }
-          : { ...bankDetails },
+          : payoutMode === 'bank'
+          ? { ...bankDetails }
+          : { customInstructions },
+        ...(payoutMode === 'custom' ? { customInstructions } : {}),
       };
 
       const updatedProfile = {
@@ -110,7 +120,8 @@ export const VendorPayoutDetails: React.FC = () => {
       localStorage.setItem(CACHE_KEY, JSON.stringify(updatedProfile));
 
       await authApi.updateProfile({
-        payoutInfo: updatedPayoutInfo,
+        section: UserProfileSection.Payout,
+        data: updatedPayoutInfo,
       });
 
       const freshData = await authApi.getProfile();
@@ -173,7 +184,8 @@ export const VendorPayoutDetails: React.FC = () => {
             <Select
               options={[
                 { value: 'mpesa', label: 'M-Pesa Mobile Wallet' },
-                { value: 'bank', label: 'Bank Account Deposit' }
+                { value: 'bank', label: 'Bank Account Deposit' },
+                { value: 'custom', label: 'Custom Payout Instructions' }
               ]}
               value={payoutMode}
               onChange={(value) => setPayoutMode(value as PayoutMode)}
@@ -202,7 +214,7 @@ export const VendorPayoutDetails: React.FC = () => {
                 </p>
               </div>
             </div>
-          ) : (
+          ) : payoutMode === 'bank' ? (
             <div className="space-y-4">
               {/* Bank Name */}
               <Input
@@ -258,6 +270,25 @@ export const VendorPayoutDetails: React.FC = () => {
                 placeholder="Enter SWIFT code"
                 leftIcon={<Globe className="w-4 h-4 text-foreground/40" />}
               />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <Input
+                label="Custom Instructions / Notes"
+                type="text"
+                value={customInstructions}
+                onChange={(value) => setCustomInstructions(String(value))}
+                className="w-full"
+                placeholder="Enter custom payout instructions (e.g., test account, manual check)"
+                leftIcon={<Wallet className="w-4 h-4 text-foreground/40" />}
+              />
+
+              <div className="flex items-start gap-2 bg-primary/5 p-3 rounded-xl border border-primary/10">
+                <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <p className="text-[11px] text-foreground/60 leading-relaxed">
+                  Use custom payout mode for special accounts or manual payment processing procedures.
+                </p>
+              </div>
             </div>
           )}
         </div>

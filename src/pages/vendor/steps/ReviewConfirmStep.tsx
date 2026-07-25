@@ -57,18 +57,33 @@ export const ReviewConfirmStep: React.FC<ReviewConfirmStepProps> = ({ onNext, on
     try {
       const payload = buildVendorSignupFormData(draft, attachments as any);
       const response = await authApi.signupVendor(payload as any);
+      const storeLocation = draft.stores[0]?.locationDetails;
+
+      const user = {
+        id: response.vendorId ?? response.token ?? String(Date.now()),
+        email: draft.email,
+        userType: 'vendor' as const,
+        fullName: draft.fullName,
+        phoneNo: draft.phoneNo,
+        token: response.token,
+        username: draft.email,
+        stores: draft.stores as any,
+        extraData: storeLocation ? { location: storeLocation } : undefined,
+      };
+
       login({
         token: response.token ?? `vendor-${response.vendorId ?? Date.now()}`,
-        user: {
-          id: response.vendorId ?? response.token ?? String(Date.now()),
-          email: draft.email,
-          userType: 'vendor',
-          fullName: draft.fullName,
-          phoneNo: draft.phoneNo,
-          token: response.token,
-          username: draft.email,
-        },
+        user,
       });
+
+      if (storeLocation && storeLocation.latitude !== 0) {
+        try {
+          await authApi.updateLocation(storeLocation);
+        } catch (locErr) {
+          console.error('Failed to auto-update store location on vendor signup:', locErr);
+        }
+      }
+
       resetDraft();
       await Promise.all(vendorAttachmentKeys.map((key) => deleteOnboardingAttachmentSnapshot(key)));
       onNext();

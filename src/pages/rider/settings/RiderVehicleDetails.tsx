@@ -10,7 +10,7 @@ import { Input, Button, Select } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
-import { UserProfile } from '../../../types';
+import { UserProfile, UserProfileSection } from '../../../types';
 
 const CACHE_KEY = 'rider_profile_cache';
 
@@ -68,13 +68,19 @@ export const RiderVehicleDetails: React.FC = () => {
     if (!profile) return;
     try {
       setSaving(true);
+      const formattedVehicle = {
+        ...formData,
+        regYear: formData.regYear ? Number(formData.regYear) : new Date().getFullYear(),
+      };
+
+      const vehicleData = profile.accountType === 'organisation'
+        ? [formattedVehicle]
+        : formattedVehicle;
+
       const otherInfo = profile.otherInfo || {};
       const updatedOtherInfo = {
         ...otherInfo as Record<string, any>,
-        vehicleInfo: {
-          ...formData,
-          regYear: formData.regYear ? Number(formData.regYear) : new Date().getFullYear(),
-        },
+        vehicleInfo: vehicleData,
       };
 
       const updatedProfile = {
@@ -84,7 +90,8 @@ export const RiderVehicleDetails: React.FC = () => {
       localStorage.setItem(CACHE_KEY, JSON.stringify(updatedProfile));
 
       await authApi.updateProfile({
-        otherInfo: updatedOtherInfo,
+        section: UserProfileSection.VehicleInfo,
+        data: vehicleData,
       });
 
       const freshData = await authApi.getProfile();

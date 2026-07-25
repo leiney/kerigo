@@ -11,7 +11,7 @@ import { Input, Button, Badge } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
-import { UserProfile } from '../../../types';
+import { UserProfile, UserProfileSection } from '../../../types';
 import { BASE_URL, TENANT_ID } from '@/config';
 
 const CACHE_KEY = 'rider_profile_cache';
@@ -79,9 +79,12 @@ export const RiderPersonalInformation: React.FC = () => {
       }
 
       await authApi.updateProfile({
-        fullName: formData.fullName,
-        phoneNo: formData.phoneNo,
-        email: formData.email,
+        section: UserProfileSection.Profile,
+        data: {
+          fullName: formData.fullName,
+          phoneNo: formData.phoneNo,
+          email: formData.email,
+        },
       });
 
       // Refetch in background to keep backend sync

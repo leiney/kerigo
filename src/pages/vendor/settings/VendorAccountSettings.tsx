@@ -11,7 +11,8 @@ import {
   LogOut,
   ChevronRight,
   CheckCircle,
-  Bell
+  Bell,
+  Store as StoreIcon
 } from 'lucide-react';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
@@ -213,6 +214,12 @@ export const VendorAccountSettings: React.FC = () => {
                 onClick={() => navigate('/vendor/settings/organization')}
               />
             )}
+            <MenuItem
+              icon={StoreIcon}
+              title="Store Details & Outlets"
+              subtitle="View and manage store locations and settings"
+              onClick={() => navigate('/vendor/settings/stores')}
+            />
             <MenuItem
               icon={FileText}
               title="KYC & Documents"

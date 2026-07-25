@@ -10,7 +10,7 @@ import { Input, Button, Select } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
-import { UserProfile } from '../../../types';
+import { UserProfile, UserProfileSection } from '../../../types';
 import { OrganizationInfo, BusinessType } from '../../../../lib/types';
 import { businessTypeOptions } from '../../../lib/vendorOnboarding';
 
@@ -30,8 +30,7 @@ export const VendorOrganizationDetails: React.FC = () => {
     const cached = localStorage.getItem(CACHE_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
-      const otherInfo = parsed.otherInfo || {};
-      const orgInfo = (otherInfo as any).organizationInfo || {};
+      const orgInfo = parsed.organizationInfo || parsed.otherInfo?.organizationInfo || {};
       return {
         name: orgInfo.name || '',
         businessType: orgInfo.businessType || BusinessType.Other,
@@ -53,8 +52,7 @@ export const VendorOrganizationDetails: React.FC = () => {
         const data = await authApi.getProfile();
         setProfile(data);
         localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-        const otherInfo = data.otherInfo || {};
-        const orgInfo = (otherInfo as any).organizationInfo || {};
+        const orgInfo = (data as any).organizationInfo || (data as any).otherInfo?.organizationInfo || {};
         setFormData({
           name: orgInfo.name || '',
           businessType: orgInfo.businessType || BusinessType.Other,
@@ -74,20 +72,15 @@ export const VendorOrganizationDetails: React.FC = () => {
     if (!profile) return;
     try {
       setSaving(true);
-      const otherInfo = profile.otherInfo || {};
-      const updatedOtherInfo = {
-        ...otherInfo as Record<string, any>,
-        organizationInfo: formData,
-      };
-
       const updatedProfile = {
         ...profile,
-        otherInfo: updatedOtherInfo,
+        organizationInfo: formData,
       };
       localStorage.setItem(CACHE_KEY, JSON.stringify(updatedProfile));
 
       await authApi.updateProfile({
-        otherInfo: updatedOtherInfo,
+        section: UserProfileSection.OrganizationInfo,
+        data: formData,
       });
 
       const freshData = await authApi.getProfile();

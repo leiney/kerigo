@@ -100,6 +100,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
+  // Sync AuthContext when token expires or logout occurs
+  useEffect(() => {
+    const handleAuthReset = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      localStorage.removeItem('vendor_profile_cache');
+      localStorage.removeItem('rider_profile_cache');
+      setToken('');
+      setUser(null);
+      setIsAuthenticated(false);
+      useAuthStore.getState().logout();
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === TOKEN_KEY && !e.newValue) {
+        handleAuthReset();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('auth-error', handleAuthReset as EventListener);
+      window.addEventListener('storage', handleStorageChange);
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('auth-error', handleAuthReset as EventListener);
+        window.removeEventListener('storage', handleStorageChange);
+      }
+    };
+  }, []);
+
   const login = ({ token: nextToken, user: nextUser }: { token: string; user: UserProfile }) => {
     localStorage.setItem(TOKEN_KEY, nextToken);
     localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
@@ -118,6 +150,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem('vendor_profile_cache');
+    localStorage.removeItem('rider_profile_cache');
     setToken('');
     setUser(null);
     setIsAuthenticated(false);

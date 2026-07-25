@@ -29,6 +29,7 @@ import { VendorPersonalInformation } from './pages/vendor/settings/VendorPersona
 import { VendorOrganizationDetails } from './pages/vendor/settings/VendorOrganizationDetails';
 import { VendorKYCDocuments } from './pages/vendor/settings/VendorKYCDocuments';
 import { VendorPayoutDetails } from './pages/vendor/settings/VendorPayoutDetails';
+import { VendorStoresDetails } from './pages/vendor/settings/VendorStoresDetails';
 
 // Rider Pages
 import { RiderLandingPage } from './pages/rider/RiderLandingPage';
@@ -73,12 +74,13 @@ import { useErrorStore } from './store/errorStore';
 const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactNode, allowedRoles?: string[] }) => {
   const { isAuthenticated, isInitialized, user } = useAuth();
   const location = useLocation();
+  const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'));
 
   if (!isInitialized) {
     return null;
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !hasToken || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -99,12 +101,13 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactNode,
 
 const CustomerOnlyRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, isInitialized, user } = useAuth();
+  const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'));
 
   if (!isInitialized) {
     return null;
   }
 
-  if (isAuthenticated && user) {
+  if (isAuthenticated && hasToken && user) {
     const userAny = user as any;
     const hasLocation = userAny?.extraData?.location?.latitude || userAny?.location?.latitude || userAny?.locationDetails?.latitude || userAny?.otherInfo?.location?.latitude;
     
@@ -294,6 +297,7 @@ export default function App() {
           <Route path='/vendor/profile' element={protectVendor(<VendorAccountSettings />)} />
           <Route path='/vendor/settings/personal' element={protectVendor(<VendorPersonalInformation />)} />
           <Route path='/vendor/settings/organization' element={protectVendor(<VendorOrganizationDetails />)} />
+          <Route path='/vendor/settings/stores' element={protectVendor(<VendorStoresDetails />)} />
           <Route path='/vendor/settings/documents' element={protectVendor(<VendorKYCDocuments />)} />
           <Route path='/vendor/settings/payout' element={protectVendor(<VendorPayoutDetails />)} />
 
@@ -307,6 +311,7 @@ export default function App() {
           <Route path="/rider/earnings" element={protectRider(<RiderDashboard />)} />
           <Route path="/rider/profile" element={protectRider(<RiderAccountSettings />)} />
           <Route path='/rider/settings/personal' element={protectRider(<RiderPersonalInformation />)} />
+          <Route path='/rider/settings/organization' element={protectRider(<VendorOrganizationDetails />)} />
           <Route path='/rider/settings/vehicle' element={protectRider(<RiderVehicleDetails />)} />
           <Route path='/rider/settings/documents' element={protectRider(<RiderKYCDocuments />)} />
           <Route path='/rider/settings/payout' element={protectRider(<RiderPayoutDetails />)} />

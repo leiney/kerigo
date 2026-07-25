@@ -7,7 +7,7 @@ import { businessTypeOptions } from '../../lib/vendorOnboarding';
 import { requiredTextError, selectionError } from '../../lib/onboardingValidation';
 import { BusinessType } from '../../../lib/types';
 import type { LocationDetails, Store } from '../../../lib/types';
-import { storeApi } from '../../../lib/api';
+import { authApi, storeApi } from '../../../lib/api';
 
 type StoreFormState = {
   storeName: string;
@@ -91,6 +91,9 @@ export const AddStoreDashboardPage: React.FC = () => {
 
     try {
       await storeApi.createStore(store);
+      if (formData.locationDetails?.latitude) {
+        await authApi.updateLocation(formData.locationDetails).catch(console.error);
+      }
       navigate('/vendor/dashboard');
     } catch (error) {
       console.error('Failed to create store:', error);

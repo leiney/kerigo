@@ -36,7 +36,9 @@ import type {
   WalletSummary,
   Store,
   LocationDetails,
+  UserProfilePatchPayload,
 } from './types';
+import { UserProfileSection } from '../src/types';
 
 type PasswordPayload = {
   currentPassword?: string;
@@ -111,8 +113,12 @@ export const authApi = {
   disableTwoFactor: async (payload: { otpCode?: string; recoveryCode?: string }): Promise<{ message: string }> => apiPost('/auth/2fa/disable/', payload),
   regenerateRecoveryCodes: async (otpCode: string): Promise<{ backupCodes: string[] }> => apiPost('/auth/2fa/recovery-codes/regenerate/', { otpCode }),
   
-  updateProfile: async (payload: Partial<UserProfile>) : Promise<UserProfile> => {
+  updateProfile: async (payload: UserProfilePatchPayload | Partial<UserProfile>) : Promise<UserProfile> => {
     const response = await axiosInstance.patch<UserProfile>('/me/', payload);
+    return response.data;
+  },
+  updateProfileSection: async (section: UserProfileSection, data: any) : Promise<UserProfile> => {
+    const response = await axiosInstance.patch<UserProfile>('/me/', { section, data });
     return response.data;
   },
   changeLoggedInPassword: async (payload: PasswordPayload): Promise<{ message: string }> => {

@@ -2,6 +2,23 @@ import { LocationDetails } from "@/lib/types";
 
 export type UserRole = 'customer' | 'vendor' | 'rider' | 'rider-admin';
 
+export enum UserProfileSection {
+    Profile = 'profile',
+    OrganizationInfo = 'organizationInfo',
+    Stores = 'stores',
+    VehicleInfo = 'vehicleInfo',
+    FleetInfo = 'fleetInfo',
+    Riders = 'riders',
+    Documents = 'documents',
+    Payout = 'payout',
+    Location = 'location',
+}
+
+export interface UserProfilePatchPayload {
+    section: UserProfileSection;
+    data: any;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -24,3 +41,4 @@ export interface AppState {
   isLoggedIn: boolean;
   isLoading: boolean;
 }
+

@@ -3,12 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import {
   User,
   Bike,
+  Building2,
   FileText,
   Wallet,
   Shield,
+  HelpCircle,
+  Info,
   LogOut,
   ChevronRight,
-  CheckCircle
+  CheckCircle,
+  Bell
 } from 'lucide-react';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
@@ -201,6 +205,14 @@ export const RiderAccountSettings: React.FC = () => {
               subtitle="View and edit your personal details"
               onClick={() => navigate('/rider/settings/personal')}
             />
+            {(profileAny?.accountType === 'organisation' || profileAny?.userType === 'rider-admin') && (
+              <MenuItem
+                icon={Building2}
+                title="Organization Info"
+                subtitle="Manage company name, registration and tax details"
+                onClick={() => navigate('/rider/settings/organization')}
+              />
+            )}
             <MenuItem
               icon={Bike}
               title="Vehicle Details"

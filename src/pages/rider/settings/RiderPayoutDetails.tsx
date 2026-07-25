@@ -13,7 +13,7 @@ import { Input, Button, Select } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
-import { UserProfile } from '../../../types';
+import { UserProfile, UserProfileSection } from '../../../types';
 import { PayoutInfo, PayoutMode } from '../../../../lib/types';
 
 const CACHE_KEY = 'rider_profile_cache';
@@ -110,7 +110,8 @@ export const RiderPayoutDetails: React.FC = () => {
       localStorage.setItem(CACHE_KEY, JSON.stringify(updatedProfile));
 
       await authApi.updateProfile({
-        payoutInfo: updatedPayoutInfo,
+        section: UserProfileSection.Payout,
+        data: updatedPayoutInfo,
       });
 
       const freshData = await authApi.getProfile();

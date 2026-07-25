@@ -663,3 +663,21 @@ export interface VendorDashboardStats {
   avgRating: number;
 }
 
+export enum UserProfileSection {
+  Profile = 'profile',
+  OrganizationInfo = 'organizationInfo',
+  Stores = 'stores',
+  VehicleInfo = 'vehicleInfo',
+  FleetInfo = 'fleetInfo',
+  Riders = 'riders',
+  Documents = 'documents',
+  Payout = 'payout',
+  Location = 'location',
+}
+
+export interface UserProfilePatchPayload {
+  section: UserProfileSection;
+  data: any;
+}
+
+
