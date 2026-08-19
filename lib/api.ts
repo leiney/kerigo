@@ -130,6 +130,17 @@ export const authApi = {
     const response = await axiosInstance.patch('/update-location', location);
     return response.data;
   },
+  registerDevice: async (payload: { token: string; platform: string }): Promise<{ message: string; token?: string; platform?: string }> => {
+    const response = await axiosInstance.post('/register-device', payload);
+    return response.data;
+  },
+};
+
+export const deviceApi = {
+  registerDevice: async (payload: { token: string; platform: string }): Promise<{ message: string; token?: string; platform?: string }> => {
+    const response = await axiosInstance.post('/register-device', payload);
+    return response.data;
+  },
 };
 
 

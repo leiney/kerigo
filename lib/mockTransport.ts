@@ -464,6 +464,16 @@ export const handleMockRequest = async <T>(config: RequestConfig): Promise<T> =>
     return clone({ message: 'Password changed successfully' }) as T;
   }
 
+  if (method === 'POST' && url === '/register-device') {
+    const payload = config.data as { token?: string; platform?: string };
+    console.log('[Mock API] Registered device token:', payload);
+    return clone({
+      message: 'Device registered successfully for push notifications',
+      token: payload?.token,
+      platform: payload?.platform,
+    }) as T;
+  }
+
   throw new Error(`No mock handler registered for ${method} ${config.url}`);
 };
 

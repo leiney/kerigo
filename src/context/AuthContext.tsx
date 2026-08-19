@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import type { UserProfile, UserRole } from '../types';
+import { registerPushNotifications } from '../services/pushNotificationService';
 
 const TOKEN_KEY = 'token';
 const USER_KEY = 'user';
@@ -98,7 +99,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (user) {
       useAuthStore.getState().setUser(user);
     }
-  }, [user]);
+    if (isAuthenticated) {
+      registerPushNotifications();
+    }
+  }, [user, isAuthenticated]);
 
   // Sync AuthContext when token expires or logout occurs
   useEffect(() => {
@@ -139,6 +143,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(nextUser);
     setIsAuthenticated(true);
     useAuthStore.getState().setUser(nextUser);
+    registerPushNotifications();
   };
 
   const updateUser = (updatedUser: UserProfile) => {

@@ -109,10 +109,10 @@ export const WelcomePage: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-5 gap-3 sm:gap-4">
+          <div className="flex overflow-x-auto gap-3 sm:gap-4 scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-2 -mx-5 px-5">
             {isLoading ? (
               Array.from({ length: 5 }).map((_, index) => (
-                <div key={index} className="flex flex-col items-center animate-pulse">
+                <div key={index} className="flex flex-col items-center shrink-0 w-14 sm:w-16 animate-pulse">
                   <div className="w-14 h-14 sm:w-16 sm:h-16 bg-secondary/50 border border-border rounded-2xl flex items-center justify-center shadow-sm" />
                   <div className="w-12 h-3 bg-secondary/60 rounded-md mt-3 mb-1" />
                   <div className="w-8 h-2.5 bg-secondary/40 rounded-md" />
@@ -126,7 +126,7 @@ export const WelcomePage: React.FC = () => {
                 transition={{ delay: 0.4 + index * 0.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => navigate(`/customer/vendor/${vendor.slug}`)}
-                className="flex flex-col items-center   cursor-pointer group"
+                className="flex flex-col items-center shrink-0 w-14 sm:w-16 cursor-pointer group"
               >
                 <div className="w-14 h-14 sm:w-16 sm:h-16 bg-white border border-border rounded-2xl flex items-center justify-center shadow-sm group-hover:border-primary/50 transition-colors overflow-hidden">
                   <img
