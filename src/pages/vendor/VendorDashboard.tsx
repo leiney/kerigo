@@ -99,6 +99,7 @@ export const VendorDashboard: React.FC = () => {
     }
   })
 
+
   // Handle both paginated and non-paginated responses
   const orders = Array.isArray(ordersData) ? ordersData : (ordersData?.results || ordersData || []);
   const totalCount = Array.isArray(ordersData) ? ordersData.length : (ordersData?.count || 0);

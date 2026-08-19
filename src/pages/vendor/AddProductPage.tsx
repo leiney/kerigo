@@ -599,6 +599,7 @@ export const AddProductPage: React.FC = () => {
                     className="hidden"
                     onChange={handleMediaUpload}
                   />
+                  
                   <button
                     type="button"
                     onClick={() => mediaInputRef.current?.click()}

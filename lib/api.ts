@@ -37,6 +37,7 @@ import type {
   Store,
   LocationDetails,
   UserProfilePatchPayload,
+  ProductDashboardStats,
 } from './types';
 import { UserProfileSection } from '../src/types';
 
@@ -85,7 +86,7 @@ export const authApi = {
   },
 
   getProfile: async () : Promise<UserProfile> => {
-    const response = await axiosInstance.get<UserProfile>('/me/');
+    const response = await axiosInstance.get<UserProfile>('/me');
     return response.data;
   },
   
@@ -114,11 +115,11 @@ export const authApi = {
   regenerateRecoveryCodes: async (otpCode: string): Promise<{ backupCodes: string[] }> => apiPost('/auth/2fa/recovery-codes/regenerate/', { otpCode }),
   
   updateProfile: async (payload: UserProfilePatchPayload | Partial<UserProfile>) : Promise<UserProfile> => {
-    const response = await axiosInstance.patch<UserProfile>('/me/', payload);
+    const response = await axiosInstance.patch<UserProfile>('/me', payload);
     return response.data;
   },
   updateProfileSection: async (section: UserProfileSection, data: any) : Promise<UserProfile> => {
-    const response = await axiosInstance.patch<UserProfile>('/me/', { section, data });
+    const response = await axiosInstance.patch<UserProfile>('/me', { section, data });
     return response.data;
   },
   changeLoggedInPassword: async (payload: PasswordPayload): Promise<{ message: string }> => {
@@ -228,7 +229,7 @@ export const productApi = {
 
   updateProduct: async (id: string, payload: ProductPayload | FormData): Promise<ProductCreateResponse> => {
     const formData = payload instanceof FormData ? payload : buildProductFormData(payload);
-    const response = await axiosInstance.patch<ProductCreateResponse>(`/products/${id}/`, formData);
+    const response = await axiosInstance.patch<ProductCreateResponse>(`/products/extended/${id}/`, formData);
     return response.data;
   },
 
@@ -238,6 +239,10 @@ export const productApi = {
   },
   fetchVendorDashboardStats: async () =>{
     const response = await axiosInstance.get("/dashboard/vendor/stats")
+    return response.data
+  },
+  fetchProductDashboardStats: async (): Promise<ProductDashboardStats> => {
+    const response = await axiosInstance.get<ProductDashboardStats>("/dashboard/vendor/product-summary")
     return response.data
   },
   

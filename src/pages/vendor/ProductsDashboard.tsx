@@ -323,6 +323,7 @@ export const ProductsDashboard: React.FC = () => {
     mutationFn: (productId: string) => productApi.deleteProduct(productId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vendorProducts'] });
+      queryClient.invalidateQueries({ queryKey: ['productstats'] });
       setShowDeleteSheet(false);
       setSelectedProduct(null);
     },
@@ -350,11 +351,17 @@ export const ProductsDashboard: React.FC = () => {
     setShowDeleteSheet(true);
   };
 
+
+  const { data: stats, refetch: refetchStats } = useQuery({
+    queryKey: ['productstats'],
+    queryFn: () => productApi.fetchProductDashboardStats()
+  });
+
   const tabs = [
-    { id: 'all', label: 'All Products', count: 128 },
-    { id: 'active', label: 'Active', count: 96 },
-    { id: 'inactive', label: 'Inactive', count: 18 },
-    { id: 'out-of-stock', label: 'Out of Stock', count: 14 }
+    { id: 'all', label: 'All Products', count: stats?.totalProducts ?? 0 },
+    { id: 'active', label: 'Active', count: stats?.active ?? 0 },
+    { id: 'inactive', label: 'Inactive', count: stats?.inactive ?? 0 },
+    { id: 'out-of-stock', label: 'Out of Stock', count: stats?.outOfStock ?? 0 }
   ];
 
 
@@ -384,7 +391,7 @@ export const ProductsDashboard: React.FC = () => {
   };
 
   return (
-    <PullToRefresh onRefresh={async () => { await productsQuery.refetch(); await storesQuery.refetch(); }}>
+    <PullToRefresh onRefresh={async () => { await Promise.all([productsQuery.refetch(), storesQuery.refetch(), refetchStats()]); }}>
       <div className="min-h-screen bg-background text-foreground font-sans antialiased pb-20">
       {/* --- Header --- */}
       <header className="bg-background px-4 pt-4 pb-2 flex items-center justify-between sticky top-0 z-40 border-b border-border/40">
@@ -423,7 +430,7 @@ export const ProductsDashboard: React.FC = () => {
                 <img src="/store.png" alt={selectedStore?.storeName ?? "Store"} className="w-full h-full object-cover" />
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-[13px]">{selectedStore?.storeName ?? "FreshMart Grocery"}</span>
+                <span className="font-semibold text-[13px]">{selectedStore?.storeName ?? "Unknown"}</span>
                 <span className="bg-green-50 text-primary text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full"></span>
                   Open
@@ -466,35 +473,35 @@ export const ProductsDashboard: React.FC = () => {
             <div className="w-7 h-7 bg-green-50 rounded-md flex items-center justify-center mb-1">
               <ShoppingBag className="w-3.5 h-3.5 text-green-600" />
             </div>
-            <span className="text-base font-bold text-foreground leading-none">128</span>
+            <span className="text-base font-bold text-foreground leading-none">{stats?.totalProducts ?? 0}</span>
             <span className="text-[9px] text-foreground/50 text-center leading-tight mt-0.5">Total Products</span>
           </div>
           <div className="flex flex-col items-center px-1.5 py-2 rounded-md bg-gray-50/40">
             <div className="w-7 h-7 bg-emerald-50 rounded-md flex items-center justify-center mb-1">
               <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
             </div>
-            <span className="text-base font-bold text-foreground leading-none">96</span>
+            <span className="text-base font-bold text-foreground leading-none">{stats?.active ?? 0}</span>
             <span className="text-[9px] text-foreground/50 text-center leading-tight mt-0.5">Active</span>
           </div>
           <div className="flex flex-col items-center px-1.5 py-2 rounded-md bg-gray-50/40">
             <div className="w-7 h-7 bg-orange-50 rounded-md flex items-center justify-center mb-1">
               <PauseCircle className="w-3.5 h-3.5 text-orange-600" />
             </div>
-            <span className="text-base font-bold text-foreground leading-none">18</span>
+            <span className="text-base font-bold text-foreground leading-none">{stats?.inactive ?? 0}</span>
             <span className="text-[9px] text-foreground/50 text-center leading-tight mt-0.5">Inactive</span>
           </div>
           <div className="flex flex-col items-center px-1.5 py-2 rounded-md bg-gray-50/40">
             <div className="w-7 h-7 bg-blue-50 rounded-md flex items-center justify-center mb-1">
               <Archive className="w-3.5 h-3.5 text-blue-600" />
             </div>
-            <span className="text-base font-bold text-foreground leading-none">14</span>
+            <span className="text-base font-bold text-foreground leading-none">{stats?.outOfStock ?? 0}</span>
             <span className="text-[9px] text-foreground/50 text-center leading-tight mt-0.5">Out of Stock</span>
           </div>
         </div>
 
         {/* Tabs */}
         <div className="bg-white rounded-md overflow-hidden border border-border/50">
-          <div className="flex border-b border-border overflow-x-auto whitespace-nowrap scrollbar-hide">
+          <div className="flex border-b border-border overflow-x-auto whitespace-nowrap scrollbar-hide hidden">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -560,20 +567,7 @@ export const ProductsDashboard: React.FC = () => {
                 <ChevronDown className="w-3 h-3" />
               </button>
             </div>
-            <div className="flex bg-white border border-border rounded-md overflow-hidden">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-1.5 ${viewMode === 'grid' ? 'bg-primary/10 text-primary' : 'text-foreground/40'}`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-1.5 ${viewMode === 'list' ? 'bg-primary/10 text-primary' : 'text-foreground/40'}`}
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            
           </div>
         </div>
 

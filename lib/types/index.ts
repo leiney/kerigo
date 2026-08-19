@@ -664,6 +664,13 @@ export interface VendorDashboardStats {
   avgRating: number;
 }
 
+export interface ProductDashboardStats {
+  active: number;
+  inactive: number;
+  outOfStock: number;
+  totalProducts: number;
+}
+
 export enum UserProfileSection {
   Profile = 'profile',
   OrganizationInfo = 'organizationInfo',
