@@ -88,10 +88,10 @@ export async function sendTokenToBackend(fcmToken: string): Promise<DeviceRegist
       platform,
     });
 
-    console.log('[PushNotifications] Successfully sent FCM token to /register-device backend API:', data);
+    console.log('[PushNotifications] Successfully sent FCM token to /register-device backend API:', JSON.stringify(data, null, 2));
     return data;
   } catch (err) {
-    console.error('[PushNotifications] Failed to send FCM token to backend API /register-device:', err);
+    console.error('[PushNotifications] Failed to send FCM token to backend API /register-device:', JSON.stringify(err, null, 2));
     return null;
   }
 }

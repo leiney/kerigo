@@ -1,33 +1,13 @@
 {
   "project_info": {
-    "project_number": "309827278967",
-    "firebase_url": "https://slicksales-5127e.firebaseio.com",
-    "project_id": "slicksales-5127e",
-    "storage_bucket": "slicksales-5127e.firebasestorage.app"
+    "project_number": "522435646966",
+    "project_id": "estore-b64ba",
+    "storage_bucket": "estore-b64ba.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:309827278967:android:7957d022f76e87e9",
-        "android_client_info": {
-          "package_name": "com.innovations.slicksale"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCR_VpayAo4LrD1JmFHiB9-1OVrXMbzP7w"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:309827278967:android:7569ccd8c65c5441468e72",
+        "mobilesdk_app_id": "1:522435646966:android:e80f37352960578694e3d7",
         "android_client_info": {
           "package_name": "com.stackloop.estore"
         }
@@ -35,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyCR_VpayAo4LrD1JmFHiB9-1OVrXMbzP7w"
+          "current_key": "AIzaSyCnGdWYaDiE7PU8Qj-V5bE9qpuNE38ITmo"
         }
       ],
       "services": {

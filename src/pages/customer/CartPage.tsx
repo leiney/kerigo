@@ -8,11 +8,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import BottomNav from '../../components/BottomNav';
 import { selectCartCount, selectCartTotal, useCartStore } from '../../store/cartStore';
 import { useAuth } from '../../context/AuthContext';
-import { customerApi, productApi, VendorsApi } from '../../../lib/api';
+import { customerApi, productApi, transactionApi, VendorsApi } from '../../../lib/api';
 import type { LocationDetails } from '../../../lib/types';
-import { UserProfile } from '@/src/types';
+import { openPaystackPopup } from '../../lib/paystack';
 import { StatusModal } from '../../components/shared/StatusModal';
-import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { buildFlattenedFormData } from '../../lib/multipart';
 import { savePrescriptionImages, loadPrescriptionImages, clearPrescriptionImages } from '../../lib/prescriptionStorage';
@@ -53,6 +52,12 @@ export const CartPage: React.FC = () => {
   const [shippingError, setShippingError] = useState<string | null>(null);
   const [hasAttemptedCheckout, setHasAttemptedCheckout] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutLoadingText, setCheckoutLoadingText] = useState('Processing...');
+  const [pendingOrderInfo, setPendingOrderInfo] = useState<{
+    orderNo: string;
+    orderTotal: number;
+    customerInfo: { name: string; phoneNo: string; email: string; country: string };
+  } | null>(null);
   const [statusSheet, setStatusSheet] = useState<{
     isOpen: boolean;
     type: 'success' | 'error' | 'info';
@@ -263,6 +268,152 @@ export const CartPage: React.FC = () => {
   
   const isCheckoutEnabled = !!subtotal && !!dropoffLocation && !!pickupLocation && !checkoutLoading;
 
+  const triggerPaystackPayment = async (
+    orderNo: string,
+    orderTotal: number,
+    customerData: { name: string; phoneNo: string; email: string; country: string }
+  ) => {
+    setCheckoutLoading(true);
+    setCheckoutLoadingText('Initiating payment...');
+
+    try {
+      const paymentData = {
+        currency: 'KES',
+        callbackURL: window.location.origin + '/customer/orders',
+        paymentMethod: 'paystack',
+        customerInfo: customerData,
+        transactionInfo: {
+          amount: Math.round(orderTotal * 100) / 100,
+          items: cartItems.map((item) => ({ name: item.name, price: Number(item.price) })),
+          accountReference: orderNo,
+          digitalTransactionType: 'order',
+        },
+      };
+
+      const initPaymentRes = await transactionApi.initiate(paymentData);
+      console.log('Payment initialized:', initPaymentRes);
+
+      const info = initPaymentRes?.info || (initPaymentRes as any)?.data || initPaymentRes || {};
+      const accessCode = info.accessCode || info.access_code;
+      const publicKey = info.publicKey || info.public_key || info.key;
+      const initReference = info.reference || info.ref || orderNo;
+      const payEmail = info.email || customerData.email;
+
+      if (accessCode || publicKey) {
+        setCheckoutLoadingText('Opening Paystack...');
+        setCheckoutLoading(false);
+        await openPaystackPopup({
+          publicKey,
+          accessCode,
+          reference: initReference,
+          email: payEmail,
+          amount: orderTotal,
+          currency: 'KES',
+          onSuccess: async (paystackCallbackRes) => {
+            const receiptNo = paystackCallbackRes?.reference || initReference;
+            setCheckoutLoading(true);
+            setCheckoutLoadingText('Verifying payment...');
+            try {
+              const verifyRes = await transactionApi.verify(receiptNo);
+              console.log('Transaction verified:', verifyRes);
+
+              setPendingOrderInfo(null);
+              setStatusSheet({
+                isOpen: true,
+                type: 'success',
+                title: 'Order & Payment Complete!',
+                message: `Order #${orderNo} has been placed and payment has been verified successfully.`,
+                onAction: async () => {
+                  setStatusSheet((prev) => ({ ...prev, isOpen: false }));
+                  clearCart();
+                  setOrderNotes('');
+                  setPrescriptionImages([]);
+                  setPrescriptionPreviews([]);
+                  setShippingInfo(null);
+                  await clearPrescriptionImages();
+                  navigate('/customer/orders');
+                },
+              });
+            } catch (verifyErr: any) {
+              console.error('Payment verification failed:', verifyErr);
+              setStatusSheet({
+                isOpen: true,
+                type: 'error',
+                title: 'Verification Failed',
+                message: verifyErr?.message || 'Payment verification failed. Please contact support.',
+                onAction: () => setStatusSheet((prev) => ({ ...prev, isOpen: false })),
+              });
+            } finally {
+              setCheckoutLoading(false);
+            }
+          },
+          onClose: () => {
+            setPendingOrderInfo({
+              orderNo,
+              orderTotal,
+              customerInfo: customerData,
+            });
+            setStatusSheet({
+              isOpen: true,
+              type: 'info',
+              title: 'Payment Pending',
+              message: `Order #${orderNo} was created successfully, but payment was not completed. You can retry payment below`,
+              onAction: () => setStatusSheet((prev) => ({ ...prev, isOpen: false })),
+            });
+          },
+          onError: (err) => {
+            console.error('Paystack popup error:', err);
+            setPendingOrderInfo({
+              orderNo,
+              orderTotal,
+              customerInfo: customerData,
+            });
+            setStatusSheet({
+              isOpen: true,
+              type: 'error',
+              title: 'Payment Interrupted',
+              message: err.message || 'Payment initiation failed. You can retry below.',
+              onAction: () => setStatusSheet((prev) => ({ ...prev, isOpen: false })),
+            });
+          },
+        });
+      } else {
+        setStatusSheet({
+          isOpen: true,
+          type: 'success',
+          title: 'Order Placed!',
+          message: 'Your order has been submitted successfully.',
+          onAction: async () => {
+            setStatusSheet((prev) => ({ ...prev, isOpen: false }));
+            clearCart();
+            setOrderNotes('');
+            setPrescriptionImages([]);
+            setPrescriptionPreviews([]);
+            setShippingInfo(null);
+            await clearPrescriptionImages();
+            navigate('/customer/orders');
+          },
+        });
+      }
+    } catch (err: any) {
+      console.error('Payment initiation error:', err);
+      setPendingOrderInfo({
+        orderNo,
+        orderTotal,
+        customerInfo: customerData,
+      });
+      setStatusSheet({
+        isOpen: true,
+        type: 'error',
+        title: 'Payment Initiation Error',
+        message: err.message || 'Could not initiate payment. You can retry below.',
+        onAction: () => setStatusSheet((prev) => ({ ...prev, isOpen: false })),
+      });
+    } finally {
+      setCheckoutLoading(false);
+    }
+  };
+
   const handleCheckout = async () => {
     setHasAttemptedCheckout(true);
 
@@ -279,11 +430,17 @@ export const CartPage: React.FC = () => {
       return;
     }
 
-    
+    if (pendingOrderInfo) {
+      await triggerPaystackPayment(
+        pendingOrderInfo.orderNo,
+        pendingOrderInfo.orderTotal,
+        pendingOrderInfo.customerInfo
+      );
+      return;
+    }
 
     setCheckoutLoading(true);
-
-    
+    setCheckoutLoadingText('Submitting order...');
 
     const payload = {
       fullName: currentFullName,
@@ -328,41 +485,20 @@ export const CartPage: React.FC = () => {
 
     try {
       const formData = buildFlattenedFormData(payload);
-      const response = await productApi.submitSignupOrder(formData);        
-      
-      {
-        /*
-        
-          const user: UserProfile = {
-            id: response.user.id,
-            fullName: response.user.fullName || "",
-            email: response.user.email,
-            phoneNo: response.user.phoneNo || "",
-            userType: "customer",
-            username: response.user.username || "",
-            extraData: response.user.extraData || {},
-          };
-                  
-          login({ token: response?.user.token || '', user });                  
-        
-        */
-      }      
-      setStatusSheet({
-        isOpen: true,
-        type: 'success',
-        title: 'Order Placed!',
-        message: 'Your order has been submitted successfully.',
-        onAction: async () => {
-          setStatusSheet((prev) => ({ ...prev, isOpen: false }));
-          clearCart();
-          setOrderNotes('');
-          setPrescriptionImages([]);
-          setPrescriptionPreviews([]);
-          setShippingInfo(null);
-          await clearPrescriptionImages();
-          navigate('/customer/');
-        },
-      });
+      const response = await productApi.submitSignupOrder(formData); 
+
+      console.log('Signup order submitted:', response);
+
+      const orderNo = String(response?.order?.orderNo || '');
+      const orderTotal = response?.order?.total ?? (subtotal + shippingInfo.charges);
+      const customerData = {
+        name: response?.user?.fullName || currentFullName || '',
+        phoneNo: response?.user?.phoneNo || currentPhoneNo || '',
+        email: response?.user?.email || `${currentPhoneNo}@kerigo.ke`,
+        country: dropoffLocation?.country || 'Kenya',
+      };
+
+      await triggerPaystackPayment(orderNo, orderTotal, customerData);
 
     } catch (err: any) {
       if (!isAuthenticated) {
@@ -800,21 +936,70 @@ export const CartPage: React.FC = () => {
             </motion.div>
           )}
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-            className="pt-1"
-          >
-            <Button
-              onClick={handleCheckout}
-              loading={checkoutLoading}
-              disabled={!isCheckoutEnabled}
-              className="w-full h-14 bg-primary hover:bg-primary/90 text-white rounded-2xl text-lg font-bold shadow-lg shadow-primary/30 flex items-center justify-center gap-2"
+          {pendingOrderInfo ? (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-amber-50 rounded-2xl p-4 border border-amber-200 shadow-sm space-y-3 pt-1"
             >
-              Checkout • KES {total.toLocaleString()}
-            </Button>
-          </motion.div>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center text-amber-600 shrink-0">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div className="flex-1">
+                  <p className="text-xs font-bold text-amber-900">Order #{pendingOrderInfo.orderNo} Placed (Payment Pending)</p>
+                  <p className="text-[11px] text-amber-700 mt-0.5">
+                    Your order was submitted. Complete payment below to finalize.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => triggerPaystackPayment(pendingOrderInfo.orderNo, pendingOrderInfo.orderTotal, pendingOrderInfo.customerInfo)}
+                  loading={checkoutLoading}
+                  className="flex-1 bg-primary hover:bg-primary/95 text-white font-bold h-12 rounded-xl text-xs shadow-md flex items-center justify-center gap-2"
+                >
+                  {checkoutLoading ? checkoutLoadingText : (
+                    <>
+                      <CreditCard className="w-4 h-4" /> Retry Payment
+                    </>
+                  )}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    setPendingOrderInfo(null);
+                    clearCart();
+                    setOrderNotes('');
+                    setPrescriptionImages([]);
+                    setPrescriptionPreviews([]);
+                    setShippingInfo(null);
+                    await clearPrescriptionImages();
+                    navigate('/customer/orders');
+                  }}
+                  className="border-border text-foreground font-semibold h-12 rounded-xl text-xs"
+                >
+                  View Orders
+                </Button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.5 }}
+              className="pt-1"
+            >
+              <Button
+                onClick={handleCheckout}
+                loading={checkoutLoading}
+                disabled={!isCheckoutEnabled}
+                className="w-full h-14 bg-primary hover:bg-primary/90 text-white rounded-2xl text-lg font-bold shadow-lg shadow-primary/30 flex items-center justify-center gap-2"
+              >
+                {checkoutLoading ? checkoutLoadingText : `Checkout • KES ${total.toLocaleString()}`}
+              </Button>
+            </motion.div>
+          )}
         </div>
       </main>
       

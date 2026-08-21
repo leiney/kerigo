@@ -210,6 +210,46 @@ export const paymentApi = {
   updateMethod: customerApi.updatePaymentMethod,
 };
 
+export const transactionApi = {
+  initiate: async (payload: {
+    currency?: string;
+    callbackURL?: string;
+    paymentMethod: string;
+    customerInfo: {
+      name: string;
+      phoneNo: string;
+      email: string;
+      country?: string;
+    };
+    transactionInfo: {
+      amount: number;
+      items: Array<{ name: string; price: number }>;
+      accountReference: string;
+      digitalTransactionType?: string;
+    };
+  }) => {
+    const response = await axiosInstance.post<{
+      paymentMethod: string;
+      info: {
+        redirectURL?: string;
+        accessCode: string;
+        reference: string;
+        phoneNo?: string;
+        email?: string;
+        publicKey: string;
+      };
+      message: string;
+      transactionID?: string;
+    }>('/transactions/initiate', payload);
+    return response.data;
+  },
+
+  verify: async (receiptNo: string) => {
+    const response = await axiosInstance.get(`/transactions/verify/${receiptNo}`);
+    return response.data;
+  },
+};
+
 export const profileApi = {
   getPersonalInformation: customerApi.getPersonalInformation,
   updatePersonalInformation: customerApi.updatePersonalInformation,
