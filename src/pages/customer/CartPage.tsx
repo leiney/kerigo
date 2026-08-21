@@ -888,7 +888,7 @@ export const CartPage: React.FC = () => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.47 }}
-              className="bg-white border border-border rounded-2xl p-4"
+              className="bg-white border border-border rounded-2xl p-4 hidden"
             >
               <div className="flex items-center gap-2 mb-3">
                 <div className="w-8 h-8 bg-primary/5 rounded-lg flex items-center justify-center">
@@ -940,15 +940,15 @@ export const CartPage: React.FC = () => {
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-amber-50 rounded-2xl p-4 border border-amber-200 shadow-sm space-y-3 pt-1"
+              className="bg-primary/5 rounded-2xl p-4 border border-primary/20 shadow-sm space-y-3"
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center text-amber-600 shrink-0">
+                <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center text-primary shrink-0">
                   <CreditCard className="w-5 h-5" />
                 </div>
                 <div className="flex-1">
-                  <p className="text-xs font-bold text-amber-900">Order #{pendingOrderInfo.orderNo} Placed (Payment Pending)</p>
-                  <p className="text-[11px] text-amber-700 mt-0.5">
+                  <p className="text-xs font-bold text-foreground">Order #{pendingOrderInfo.orderNo} Placed (Payment Pending)</p>
+                  <p className="text-[11px] text-foreground/70 mt-0.5">
                     Your order was submitted. Complete payment below to finalize.
                   </p>
                 </div>
