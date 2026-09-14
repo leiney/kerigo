@@ -245,7 +245,7 @@ export const transactionApi = {
   },
 
   verify: async (receiptNo: string) => {
-    const response = await axiosInstance.get(`/transactions/verify/${receiptNo}`);
+    const response = await axiosInstance.get(`/orders/verify/${receiptNo}`);
     return response.data;
   },
 };

@@ -136,12 +136,20 @@ export const OrdersPage: React.FC = () => {
             itemCount,
             total: order.total || order.subTotal || 0,
             status: formatStatus(getLatestStatus(order)),
+            rawStatus,
+            orderDate: order.orderDate || order.createdAt || order.date || '',
             statusTone,
             eta,
             riderName: rider?.name || rider?.fullName || null,
             riderRole: rider?.role || 'Your Rider',
             riderAvatarUrl: rider?.avatarUrl || rider?.avatar || '/placeholder-avatar.webp',
           };
+        });
+
+        normalized.sort((a, b) => {
+          const timeA = new Date(a.orderDate || 0).getTime();
+          const timeB = new Date(b.orderDate || 0).getTime();
+          return timeB - timeA;
         });
 
         if (isMounted) {
@@ -348,9 +356,11 @@ export const OrdersPage: React.FC = () => {
                       </span>
                     );
                   })()}
-                  <div className={`text-[11px] font-semibold ${statusStyles[order.statusTone].eta}`}>
-                    Arriving in {order.eta}
-                  </div>
+                  {(order.status === 'On the Way' || order.rawStatus === 'on_the_way' || order.rawStatus === 'on the way') && (
+                    <div className={`text-[11px] font-semibold ${statusStyles[order.statusTone].eta}`}>
+                      Arriving in {order.eta}
+                    </div>
+                  )}
                   <ChevronRight className="w-3.5 h-3.5 text-foreground/30" />
                 </div>
               </div>

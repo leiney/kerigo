@@ -230,6 +230,8 @@ export interface CustomerOrderCard {
   itemCount: number;
   total: number;
   status: string;
+  rawStatus?: string;
+  orderDate?: string;
   statusTone: 'success' | 'warning' | 'neutral' | 'error';
   eta: string;
   riderName?: string | null;

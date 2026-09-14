@@ -12,13 +12,14 @@ import { customerApi, productApi, transactionApi, VendorsApi } from '../../../li
 import type { LocationDetails } from '../../../lib/types';
 import { openPaystackPopup } from '../../lib/paystack';
 import { StatusModal } from '../../components/shared/StatusModal';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { buildFlattenedFormData } from '../../lib/multipart';
 import { savePrescriptionImages, loadPrescriptionImages, clearPrescriptionImages } from '../../lib/prescriptionStorage';
 
 export const CartPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const { user, isAuthenticated, getStoredUser } = useAuth();
 
   const cartItems = useCartStore((state) => state.items);
@@ -331,6 +332,8 @@ export const CartPage: React.FC = () => {
                   setPrescriptionPreviews([]);
                   setShippingInfo(null);
                   await clearPrescriptionImages();
+                  void queryClient.invalidateQueries({ queryKey: ['customerLatestOrder'] });
+                  void queryClient.invalidateQueries({ queryKey: ['customerPastOrders'] });
                   navigate('/customer/orders');
                 },
               });
@@ -391,6 +394,8 @@ export const CartPage: React.FC = () => {
             setPrescriptionPreviews([]);
             setShippingInfo(null);
             await clearPrescriptionImages();
+            void queryClient.invalidateQueries({ queryKey: ['customerLatestOrder'] });
+            void queryClient.invalidateQueries({ queryKey: ['customerPastOrders'] });
             navigate('/customer/orders');
           },
         });
@@ -975,6 +980,8 @@ export const CartPage: React.FC = () => {
                     setPrescriptionPreviews([]);
                     setShippingInfo(null);
                     await clearPrescriptionImages();
+                    void queryClient.invalidateQueries({ queryKey: ['customerLatestOrder'] });
+                    void queryClient.invalidateQueries({ queryKey: ['customerPastOrders'] });
                     navigate('/customer/orders');
                   }}
                   className="border-border text-foreground font-semibold h-12 rounded-xl text-xs"
