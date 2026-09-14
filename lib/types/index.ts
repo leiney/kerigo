@@ -232,6 +232,8 @@ export interface CustomerOrderCard {
   status: string;
   rawStatus?: string;
   orderDate?: string;
+  paymentStatus?: string;
+  rawOrder?: any;
   statusTone: 'success' | 'warning' | 'neutral' | 'error';
   eta: string;
   riderName?: string | null;

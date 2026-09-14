@@ -8,6 +8,7 @@ import {
   Home,
   Shield,
   Navigation,
+  Clock,
 } from 'lucide-react';
 import { Button } from '@stackloop/ui';
 import { motion } from 'motion/react';
@@ -326,7 +327,12 @@ export const TrackOrder: React.FC = () => {
     routeCoordinates.push([deliveryLocation.lat, deliveryLocation.lng]);
   }
 
-  const orderStatus = formatStatus(getLatestStatus(order));
+  const latestRawStatus = (getLatestStatus(order) || '').toLowerCase();
+  const orderStatus = formatStatus(latestRawStatus);
+  const isOnTheWay = orderStatus === 'On the Way' || latestRawStatus === 'on_the_way' || latestRawStatus === 'on the way';
+  const eta = order?.deliveryDurationLength
+    ? `${order.deliveryDurationLength} ${order.deliveryDurationType || 'days'}`
+    : (order?.eta || '2 days');
   const statusDescription = orderState?.tracking && Array.isArray(orderState.tracking) && orderState.tracking.length > 0
     ? (orderState.tracking[orderState.tracking.length - 1]?.message ?? order?.statusDescription ?? '')
     : (order?.statusDescription ?? '');
@@ -367,7 +373,17 @@ export const TrackOrder: React.FC = () => {
                   );
                 })()}
               </div>
-              <p className="text-[11px] text-foreground/50 mt-0.5">Order #{order?.orderNo ?? '—'}</p>
+              <div className="flex items-center gap-2 mt-0.5">
+                <p className="text-[11px] text-foreground/50">Order #{order?.orderNo ?? '—'}</p>
+                {isOnTheWay && (
+                  <>
+                    <span className="text-foreground/30 text-[10px]">•</span>
+                    <span className="text-[11px] font-semibold text-primary">
+                      Arriving in {eta}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
           <button
@@ -406,6 +422,23 @@ export const TrackOrder: React.FC = () => {
             transition={{ delay: 0.1 }}
             className="relative rounded-2xl overflow-hidden border border-border/50 shadow-sm h-105"
           >
+            {isOnTheWay && (
+              <div className="absolute top-3 left-3 right-3 z-10 bg-white/95 backdrop-blur-md rounded-2xl p-2.5 shadow-md border border-border/50 flex items-center justify-between pointer-events-auto">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-foreground/50 font-medium">Estimated arrival</p>
+                    <p className="text-xs font-bold text-primary">Arriving in {eta}</p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                  <span className="w-1.5 h-1.5 rounded-full mr-1.5 bg-primary animate-pulse" />
+                  On the Way
+                </span>
+              </div>
+            )}
             {routeCoordinates.length ? (
               <MapContainer
                 center={mapCenter ?? [routeCoordinates[0]?.[0] ?? -1.2920656, routeCoordinates[0]?.[1] ?? 36.8219467]}

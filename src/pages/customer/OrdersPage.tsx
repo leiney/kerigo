@@ -9,19 +9,39 @@ import {
   ChevronRight,
   Clock,
   ArrowDownUp,
+  CreditCard,
+  AlertCircle,
 } from 'lucide-react';
 import { Button, Badge, BottomSheet, Input } from '@stackloop/ui';
 import { motion } from 'framer-motion';
 import { productApi } from '../../../lib/api';
 import { returnImageUrl } from '../../../config';
 import type { CustomerOrderCard } from '../../../lib/types';
+import { useAuthStore } from '../../store/authStore';
+import { useQueryClient } from '@tanstack/react-query';
+import { retryOrderPaystackPayment } from '../../lib/paystack';
+import { StatusModal } from '../../components/shared/StatusModal';
 
 export const OrdersPage: React.FC = () => {
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('current');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [orders, setOrders] = useState<CustomerOrderCard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'info',
+    title: '',
+    message: '',
+  });
 
   const getStatusBadgeStyles = (status: string) => {
     const s = status.toLowerCase().trim();
@@ -138,6 +158,8 @@ export const OrdersPage: React.FC = () => {
             status: formatStatus(getLatestStatus(order)),
             rawStatus,
             orderDate: order.orderDate || order.createdAt || order.date || '',
+            paymentStatus: String(order.paymentStatus ?? order.extraData?.paymentStatus ?? 'pending').toLowerCase(),
+            rawOrder: order,
             statusTone,
             eta,
             riderName: rider?.name || rider?.fullName || null,
@@ -170,6 +192,109 @@ export const OrdersPage: React.FC = () => {
       isMounted = false;
     };
   }, []);
+
+  const handleRetryPayment = async (orderCard: CustomerOrderCard) => {
+    setRetryingOrderId(orderCard.id);
+    const orderData = orderCard.rawOrder || {
+      orderNo: orderCard.reference,
+      total: orderCard.total,
+      orderID: orderCard.id,
+    };
+
+    await retryOrderPaystackPayment({
+      order: orderData,
+      user,
+      onSuccess: async (receiptNo, verifyRes) => {
+        console.log('Retry payment verified:', receiptNo, verifyRes);
+        setRetryingOrderId(null);
+        void queryClient.invalidateQueries({ queryKey: ['customerLatestOrder'] });
+        void queryClient.invalidateQueries({ queryKey: ['customerPastOrders'] });
+        try {
+          const rawOrders = await productApi.getAllOrders();
+          const normalized: CustomerOrderCard[] = (rawOrders || []).map((order: any) => {
+            const firstItem = order.orderItems?.[0];
+            const firstItemImage = firstItem?.imageURL || firstItem?.variant?.images?.[0];
+            const storeImageUrl = firstItemImage ? returnImageUrl(firstItemImage) : '/logo.png';
+            const itemCount = order.orderItems?.reduce((acc: number, item: any) => acc + (item.quantity || 1), 0) || 0;
+            const rawStatus = (getLatestStatus(order) || 'new').toLowerCase();
+            let statusTone: 'success' | 'warning' | 'neutral' | 'error' = 'neutral';
+            if (rawStatus === 'new' || rawStatus === 'pending') {
+              statusTone = 'warning';
+            } else if (rawStatus === 'confirmed' || rawStatus === 'preparing' || rawStatus.includes('way') || rawStatus.includes('ongoing')) {
+              statusTone = 'success';
+            } else if (rawStatus === 'delivered' || rawStatus === 'completed') {
+              statusTone = 'neutral';
+            } else if (rawStatus === 'cancelled') {
+              statusTone = 'error';
+            }
+            const eta = order.deliveryDurationLength
+              ? `${order.deliveryDurationLength} ${order.deliveryDurationType || 'days'}`
+              : '2 days';
+            let storeName = 'Kerigo Order';
+            if (order.orderItems && order.orderItems.length > 0) {
+              if (order.orderItems.length === 1) {
+                storeName = order.orderItems[0].name || 'Product';
+              } else {
+                storeName = `${order.orderItems[0].name || 'Product'} + ${order.orderItems.length - 1} more`;
+              }
+            }
+            const rider = order.rider || order.extraData?.rider || null;
+            return {
+              id: order.orderID,
+              reference: order.orderNo || order.orderID,
+              storeName,
+              storeImageUrl,
+              itemCount,
+              total: order.total || order.subTotal || 0,
+              status: formatStatus(getLatestStatus(order)),
+              rawStatus,
+              orderDate: order.orderDate || order.createdAt || order.date || '',
+              paymentStatus: String(order.paymentStatus ?? order.extraData?.paymentStatus ?? 'pending').toLowerCase(),
+              rawOrder: order,
+              statusTone,
+              eta,
+              riderName: rider?.name || rider?.fullName || null,
+              riderRole: rider?.role || 'Your Rider',
+              riderAvatarUrl: rider?.avatarUrl || rider?.avatar || '/placeholder-avatar.webp',
+            };
+          });
+          normalized.sort((a, b) => {
+            const timeA = new Date(a.orderDate || 0).getTime();
+            const timeB = new Date(b.orderDate || 0).getTime();
+            return timeB - timeA;
+          });
+          setOrders(normalized);
+        } catch (e) {
+          console.error('Failed to reload orders after payment:', e);
+        }
+        setStatusModal({
+          isOpen: true,
+          type: 'success',
+          title: 'Payment Successful!',
+          message: `Payment for order #${orderCard.reference} has been verified successfully.`,
+        });
+      },
+      onClose: () => {
+        setRetryingOrderId(null);
+        setStatusModal({
+          isOpen: true,
+          type: 'info',
+          title: 'Payment Pending',
+          message: 'Paystack payment was not completed. You can retry payment at any time.',
+        });
+      },
+      onError: (err) => {
+        console.error('Retry payment error:', err);
+        setRetryingOrderId(null);
+        setStatusModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Payment Failed',
+          message: err.message || 'Payment initiation failed. Please try again.',
+        });
+      },
+    });
+  };
 
   const currentOrders = orders.filter(
     (o) => o.statusTone === 'success' || o.statusTone === 'warning'
@@ -391,10 +516,40 @@ export const OrdersPage: React.FC = () => {
               </div>
                 </>
               ) : null}
+              {order.paymentStatus === 'pending' && (
+                <div className="mt-2.5 pt-2 border-t border-border/50 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-amber-600 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    Payment Pending
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRetryPayment(order);
+                    }}
+                    disabled={retryingOrderId === order.id}
+                    className="px-3 py-1.5 bg-primary hover:bg-primary/95 active:scale-95 text-white text-[11px] font-bold rounded-lg shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    {retryingOrderId === order.id ? 'Opening...' : 'Retry Payment'}
+                  </button>
+                </div>
+              )}
             </motion.button>
           ))
         )}
       </div>
+
+      {/* --- Status Modal --- */}
+      <StatusModal
+        isOpen={statusModal.isOpen}
+        onClose={() => setStatusModal((prev) => ({ ...prev, isOpen: false }))}
+        type={statusModal.type}
+        title={statusModal.title}
+        message={statusModal.message}
+        actionLabel="OK"
+      />
 
       {/* --- Filters Bottom Sheet --- */}
       <FiltersSheet isOpen={isFilterOpen} onClose={() => setIsFilterOpen(false)} />

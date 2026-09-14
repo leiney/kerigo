@@ -10,7 +10,9 @@ import {
   Store,
   Check,
   Wallet,
-  ShoppingBag
+  ShoppingBag,
+  CreditCard,
+  AlertCircle,
 } from 'lucide-react';
 import { Button, Badge } from '@stackloop/ui';
 import { motion } from 'framer-motion';
@@ -19,6 +21,10 @@ import { returnImageUrl } from '../../../config';
 import PullToRefresh from '../../components/PullToRefresh';
 import { reverseAddress } from './CustomerOrderPage';
 import { OrderStep } from '@/lib/types';
+import { useAuthStore } from '../../store/authStore';
+import { useQueryClient } from '@tanstack/react-query';
+import { retryOrderPaystackPayment } from '../../lib/paystack';
+import { StatusModal } from '../../components/shared/StatusModal';
 
 type OrderDetailData = any;
 
@@ -32,8 +38,23 @@ const formatMoney = (amount: number | string | undefined): string => {
 const OrderDetailsPage: React.FC = () => {
   const navigate = useNavigate();
   const { orderId } = useParams();
+  const user = useAuthStore((state) => state.user);
+  const queryClient = useQueryClient();
   const [orderDetails, setOrderDetails] = useState<OrderDetailData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRetryingPayment, setIsRetryingPayment] = useState(false);
+  const [retryLoadingText, setRetryLoadingText] = useState('Opening Paystack...');
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'info',
+    title: '',
+    message: '',
+  });
 
   const fetchDetails = async (isMounted: boolean) => {
     try {
@@ -66,6 +87,7 @@ const OrderDetailsPage: React.FC = () => {
         storeName: data.storeName ?? 'Kerigo Store',
         storeCategory: data.storeCategory ?? 'Groceries',
         status: data.orderStatus ?? data.status ?? 'New',
+        paymentStatus: String(data.paymentStatus ?? data.extraData?.paymentStatus ?? 'pending').toLowerCase(),
         estimatedDelivery: data.estimatedDelivery ?? (data.deliveryDurationLength ? `${data.deliveryDurationLength} ${data.deliveryDurationType}` : '2 days'),
         deliveryTime: data.deliveryTime ?? '',
         address: data.address ?? 'No address provided',
@@ -92,6 +114,49 @@ const OrderDetailsPage: React.FC = () => {
         setIsLoading(false);
       }
     }
+  };
+
+  const handleRetryPayment = async () => {
+    if (!orderDetails) return;
+    setIsRetryingPayment(true);
+    setRetryLoadingText('Opening Paystack...');
+
+    await retryOrderPaystackPayment({
+      order: orderDetails,
+      user,
+      onSuccess: async (receiptNo, verifyRes) => {
+        console.log('Payment retry verified:', receiptNo, verifyRes);
+        setIsRetryingPayment(false);
+        void queryClient.invalidateQueries({ queryKey: ['customerLatestOrder'] });
+        void queryClient.invalidateQueries({ queryKey: ['customerPastOrders'] });
+        await fetchDetails(true);
+        setStatusModal({
+          isOpen: true,
+          type: 'success',
+          title: 'Payment Successful!',
+          message: `Payment for order #${orderDetails.reference} has been verified successfully.`,
+        });
+      },
+      onClose: () => {
+        setIsRetryingPayment(false);
+        setStatusModal({
+          isOpen: true,
+          type: 'info',
+          title: 'Payment Pending',
+          message: 'Paystack payment was not completed. You can retry payment at any time.',
+        });
+      },
+      onError: (err) => {
+        console.error('Payment retry error:', err);
+        setIsRetryingPayment(false);
+        setStatusModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Payment Failed',
+          message: err.message || 'Payment initiation failed. Please try again.',
+        });
+      },
+    });
   };
 
   useEffect(() => {
@@ -485,18 +550,56 @@ const OrderDetailsPage: React.FC = () => {
           </div>
         </motion.div>
 
-        {/* --- Payment Method --- */}
-        <div className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-green-50 rounded-full flex items-center justify-center text-primary">
-              <Wallet className="w-4 h-4" />
+        {/* --- Payment Method & Status --- */}
+        <div className="bg-white rounded-2xl p-3.5 border border-border/50 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center text-primary">
+                <Wallet className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold">Payment Method</p>
+                <p className="text-[11px] text-foreground/50 mt-0.5 capitalize">{orderDetails.paymentMethod}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-bold">Payment Method</p>
-              <p className="text-[11px] text-foreground/50 mt-0.5 capitalize">{orderDetails.paymentMethod}</p>
+            <div className="text-right">
+              <span className="text-xs font-bold block">KES {formatMoney(orderDetails.summary.total)}</span>
+              <span
+                className={`inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full mt-1 ${
+                  orderDetails.paymentStatus === 'pending'
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                    : 'bg-green-50 text-green-700 border border-green-200'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full mr-1.5 ${
+                    orderDetails.paymentStatus === 'pending' ? 'bg-amber-500' : 'bg-green-500'
+                  }`}
+                />
+                {orderDetails.paymentStatus === 'pending' ? 'Payment Pending' : 'Paid'}
+              </span>
             </div>
           </div>
-          <span className="text-xs font-bold">KES {formatMoney(orderDetails.summary.total)}</span>
+
+          {orderDetails.paymentStatus === 'pending' && (
+            <div className="pt-2.5 border-t border-border/50 space-y-2.5">
+              <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl p-2.5 flex items-start gap-2 text-amber-800">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-[11px] leading-relaxed">
+                  Payment for this order is pending. You can retry paying with Paystack now.
+                </p>
+              </div>
+              <Button
+                type="button"
+                onClick={handleRetryPayment}
+                loading={isRetryingPayment}
+                className="w-full h-11 bg-primary hover:bg-primary/95 text-white font-bold rounded-xl text-xs shadow-xs flex items-center justify-center gap-2"
+              >
+                <CreditCard className="w-4 h-4" />
+                {isRetryingPayment ? retryLoadingText : 'Retry Payment (Paystack)'}
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* --- Rider contact / tracking card --- */}
@@ -582,6 +685,15 @@ const OrderDetailsPage: React.FC = () => {
         <p className="text-center text-[11px] text-foreground/40 pb-4">
           Order placed on {orderDetails.placedAt}
         </p>
+
+        <StatusModal
+          isOpen={statusModal.isOpen}
+          onClose={() => setStatusModal((prev) => ({ ...prev, isOpen: false }))}
+          type={statusModal.type}
+          title={statusModal.title}
+          message={statusModal.message}
+          actionLabel="OK"
+        />
       </div>
     </div>
     </PullToRefresh>

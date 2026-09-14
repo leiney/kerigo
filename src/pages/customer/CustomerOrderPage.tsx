@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   ShoppingBag,
@@ -10,7 +10,9 @@ import {
   ChevronRight,
   RotateCw,
   ShoppingCart,
-  Check
+  Check,
+  CreditCard,
+  AlertCircle
 } from 'lucide-react';
 import { Button } from '@stackloop/ui';
 import { motion } from 'motion/react';
@@ -21,6 +23,8 @@ import { productApi, VendorsApi } from '../../../lib/api';
 import { returnImageUrl } from '../../../config';
 import type {  OrderStep, ProductPayload } from '../../../lib/types';
 import PullToRefresh from '../../components/PullToRefresh';
+import { retryOrderPaystackPayment } from '../../lib/paystack';
+import { StatusModal } from '../../components/shared/StatusModal';
 
 
 
@@ -35,10 +39,23 @@ export function reverseAddress(address: string): string {
 
 export const CustomerHomePage: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const cartItems = useCartStore((state) => state.items);
   const cartCount = selectCartCount(cartItems);
   const user = useAuthStore((state) => state.user);
   const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const [isRetryingPayment, setIsRetryingPayment] = useState(false);
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'info';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'info',
+    title: '',
+    message: '',
+  });
   const greetingName = user?.fullName
     ? user.fullName.split(' ')[0]
     : (user?.username ?? 'User');
@@ -276,6 +293,47 @@ export const CustomerHomePage: React.FC = () => {
     ]);
   };
 
+  const handleRetryPayment = async (order: any) => {
+    if (!order) return;
+    setIsRetryingPayment(true);
+    await retryOrderPaystackPayment({
+      order,
+      user,
+      onSuccess: async (receiptNo, verifyRes) => {
+        console.log('Latest order payment verified:', receiptNo, verifyRes);
+        setIsRetryingPayment(false);
+        void queryClient.invalidateQueries({ queryKey: ['customerLatestOrder'] });
+        void queryClient.invalidateQueries({ queryKey: ['customerPastOrders'] });
+        await handleRefresh();
+        setStatusModal({
+          isOpen: true,
+          type: 'success',
+          title: 'Payment Successful!',
+          message: `Payment for order #${order.orderNo || order.orderID} has been verified successfully.`,
+        });
+      },
+      onClose: () => {
+        setIsRetryingPayment(false);
+        setStatusModal({
+          isOpen: true,
+          type: 'info',
+          title: 'Payment Pending',
+          message: 'Paystack payment was not completed. You can retry payment at any time.',
+        });
+      },
+      onError: (err) => {
+        console.error('Latest order payment error:', err);
+        setIsRetryingPayment(false);
+        setStatusModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Payment Failed',
+          message: err.message || 'Payment initiation failed. Please try again.',
+        });
+      },
+    });
+  };
+
   
 
   return (
@@ -407,7 +465,24 @@ export const CustomerHomePage: React.FC = () => {
                 </h3>
                 <div className="flex items-center gap-2 mt-1">
                   <span className="text-[11px] text-foreground/50">Paid via {latestOrder?.paymentMethod ? latestOrder.paymentMethod.toUpperCase() : '—'}</span>
+                  {String(latestOrder?.paymentStatus ?? 'pending').toLowerCase() === 'pending' && (
+                    <span className="inline-flex items-center text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                      <span className="w-1 h-1 rounded-full bg-amber-500 mr-1" />
+                      Payment Pending
+                    </span>
+                  )}
                 </div>
+                {String(latestOrder?.paymentStatus ?? 'pending').toLowerCase() === 'pending' && (
+                  <button
+                    type="button"
+                    onClick={() => handleRetryPayment(latestOrder)}
+                    disabled={isRetryingPayment}
+                    className="mt-2.5 px-3 py-1.5 bg-primary hover:bg-primary/95 active:scale-95 text-white text-[11px] font-bold rounded-lg shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    {isRetryingPayment ? 'Opening Paystack...' : 'Retry Payment'}
+                  </button>
+                )}
                 <button
                   onClick={() => navigate(`/customer/orders/${encodeURIComponent(latestOrder?.orderID ?? 'KR1024')}`)}
                   className="text-primary text-xs font-semibold mt-2.5 flex items-center gap-1"
@@ -728,6 +803,16 @@ export const CustomerHomePage: React.FC = () => {
 
       {/* --- Bottom Navigation --- */}
       <BottomNav cartCount={cartCount} />
+
+      {/* --- Status Modal --- */}
+      <StatusModal
+        isOpen={statusModal.isOpen}
+        onClose={() => setStatusModal((prev) => ({ ...prev, isOpen: false }))}
+        type={statusModal.type}
+        title={statusModal.title}
+        message={statusModal.message}
+        actionLabel="OK"
+      />
     </div>
     </PullToRefresh>
   );

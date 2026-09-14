@@ -295,9 +295,9 @@ export const CartPage: React.FC = () => {
       console.log('Payment initialized:', initPaymentRes);
 
       const info = initPaymentRes?.info || (initPaymentRes as any)?.data || initPaymentRes || {};
-      const accessCode = info.accessCode || info.access_code;
-      const publicKey = info.publicKey || info.public_key || info.key;
-      const initReference = info.reference || info.ref || orderNo;
+      const accessCode = info.accessCode 
+      const publicKey = info.publicKey ;
+      const initReference = info.reference ;
       const payEmail = info.email || customerData.email;
 
       if (accessCode || publicKey) {
