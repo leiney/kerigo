@@ -15,6 +15,8 @@ import {
   Minus,
   Plus,
   Lock,
+  Phone,
+  RotateCcw,
 } from 'lucide-react';
 import { Button, Badge, Toggle } from '@stackloop/ui';
 import { motion } from 'motion/react';
@@ -46,6 +48,10 @@ export const MarkAsReadyAssignRider: React.FC = () => {
 
   const order = orderDetails || orderFromState;
 
+  const isChangeRider = Boolean(location.state?.isChangeRider || order?.orderStatus === 'on_the_way');
+  const currentRider = order?.extraData?.rider;
+  const currentRiderId = currentRider?.id || currentRider?.riderID || currentRider?.riderId;
+
   const latitude = order?.extraData?.vendor?.location?.latitude;
   const longitude = order?.extraData?.vendor?.location?.longitude;
 
@@ -65,12 +71,20 @@ export const MarkAsReadyAssignRider: React.FC = () => {
 
   useEffect(() => {
     if (ridersList.length > 0) {
-      const firstRiderId = ridersList[0].id || ridersList[0].riderID || ridersList[0].riderId;
-      if (!ridersList.some((r: any) => (r.id || r.riderID || r.riderId) === selectedRider)) {
+      if (currentRiderId && ridersList.some((r: any) => (r.id || r.riderID || r.riderId) === currentRiderId)) {
+        if (!selectedRider) setSelectedRider(currentRiderId);
+      } else if (!selectedRider) {
+        const firstRiderId = ridersList[0].id || ridersList[0].riderID || ridersList[0].riderId;
         setSelectedRider(firstRiderId);
       }
     }
-  }, [ridersList, selectedRider]);
+  }, [ridersList, selectedRider, currentRiderId]);
+
+  useEffect(() => {
+    if (typeof currentRider?.estimatedPickupTime === 'number' && currentRider.estimatedPickupTime > 0) {
+      setPickupTime(currentRider.estimatedPickupTime);
+    }
+  }, [currentRider]);
 
   const getItemsText = (ord: any) => {
     if (!ord?.orderItems || ord.orderItems.length === 0) return 'No items';
@@ -102,9 +116,11 @@ export const MarkAsReadyAssignRider: React.FC = () => {
         id: activeRider.id || activeRider.riderID || activeRider.riderId,
         fullName: activeRider.fullName || activeRider.name || 'Rider',
         estimatedPickupTime: pickupTime,
-        phoneNo: activeRider.phoneNo  || undefined
+        phoneNo: activeRider.phoneNo || activeRider.phoneNumber || undefined
       } : undefined;
-      const message = note || `Order ready for pickup. Assigned to ${riderObj?.fullName || 'auto-assigned rider'}.`;
+      const message = note || (isChangeRider
+        ? `Rider changed to ${riderObj?.fullName || 'auto-assigned rider'}.`
+        : `Order ready for pickup. Assigned to ${riderObj?.fullName || 'auto-assigned rider'}.`);
 
       await productApi.updateOrderStatus(
         order.orderID,
@@ -115,9 +131,10 @@ export const MarkAsReadyAssignRider: React.FC = () => {
         riderObj
       );
       queryClient.invalidateQueries({ queryKey: ['vendorOrders'] });
-      navigate('/vendor/dashboard');
+      queryClient.invalidateQueries({ queryKey: ['vendorOrderDetail', order.orderID] });
+      navigate(-1);
     } catch (err) {
-      console.error('Failed to mark order as ready:', err);
+      console.error('Failed to update rider assignment:', err);
     }
   };
 
@@ -134,10 +151,12 @@ export const MarkAsReadyAssignRider: React.FC = () => {
           </button>
           <div className="flex-1">
             <h1 className="text-base font-bold text-foreground">
-              Mark as Ready & Assign Rider
+              {isChangeRider ? 'Change Rider' : 'Mark as Ready & Assign Rider'}
             </h1>
             <p className="text-[11px] text-foreground/60 mt-0.5 leading-tight">
-              Order will be marked ready and a rider will be assigned for pickup.
+              {isChangeRider
+                ? 'Order is ready. Select a new rider to pick up and deliver.'
+                : 'Order will be marked ready and a rider will be assigned for pickup.'}
             </p>
           </div>
           <button
@@ -150,6 +169,46 @@ export const MarkAsReadyAssignRider: React.FC = () => {
       </header>
 
       <div className="px-4 space-y-4">
+        {/* --- Currently Assigned Rider Card (when changing rider) --- */}
+        {isChangeRider && currentRider && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-secondary/40 rounded-2xl p-4 border border-border/60 shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center shrink-0">
+                  <User className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-bold text-sm text-foreground">
+                      {currentRider.fullName || currentRider.name || 'Current Rider'}
+                    </p>
+                    <Badge className="text-[9px] px-2 py-0.5 bg-foreground/10 text-foreground/70 font-semibold rounded-full border-0">
+                      Currently Assigned
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-foreground/50 mt-0.5">
+                    {currentRider.phoneNo || 'No phone number'}
+                    {currentRider.estimatedPickupTime ? ` • ETA ~${currentRider.estimatedPickupTime} mins` : ''}
+                  </p>
+                </div>
+              </div>
+              {currentRider.phoneNo && (
+                <a
+                  href={`tel:${currentRider.phoneNo}`}
+                  className="p-2.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                  title="Call Current Rider"
+                >
+                  <Phone className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+          </motion.div>
+        )}
+
         {/* --- Order Summary Card --- */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -221,9 +280,13 @@ export const MarkAsReadyAssignRider: React.FC = () => {
               <Bell className="w-4 h-4 text-primary" />
             </div>
             <div>
-              <p className="text-sm font-bold text-foreground">Rider will be notified</p>
+              <p className="text-sm font-bold text-foreground">
+                {isChangeRider ? 'New rider will be notified' : 'Rider will be notified'}
+              </p>
               <p className="text-[11px] text-foreground/60 mt-0.5">
-                Rider will be notified that the order is ready for pickup.
+                {isChangeRider
+                  ? 'The newly selected rider will receive notification of pickup.'
+                  : 'Rider will be notified that the order is ready for pickup.'}
               </p>
             </div>
           </div>
@@ -233,9 +296,13 @@ export const MarkAsReadyAssignRider: React.FC = () => {
               <Clock className="w-4 h-4 text-primary" />
             </div>
             <div>
-              <p className="text-sm font-bold text-foreground">Prep timer will stop</p>
+              <p className="text-sm font-bold text-foreground">
+                {isChangeRider ? 'Customer tracking updated' : 'Prep timer will stop'}
+              </p>
               <p className="text-[11px] text-foreground/60 mt-0.5">
-                Your preparation time will be recorded.
+                {isChangeRider
+                  ? 'Customer will see updated rider details and live tracking.'
+                  : 'Your preparation time will be recorded.'}
               </p>
             </div>
           </div>
@@ -245,9 +312,13 @@ export const MarkAsReadyAssignRider: React.FC = () => {
               <ArrowRightCircle className="w-4 h-4 text-primary" />
             </div>
             <div>
-              <p className="text-sm font-bold text-foreground">Order moves to Ready for Pickup</p>
+              <p className="text-sm font-bold text-foreground">
+                {isChangeRider ? 'Order stays in Ready for Pickup' : 'Order moves to Ready for Pickup'}
+              </p>
               <p className="text-[11px] text-foreground/60 mt-0.5">
-                The order will be moved to the next stage.
+                {isChangeRider
+                  ? 'The order remains in Ready awaiting pickup by the new rider.'
+                  : 'The order will be moved to the next stage.'}
               </p>
             </div>
           </div>
@@ -425,7 +496,8 @@ export const MarkAsReadyAssignRider: React.FC = () => {
             onClick={handleMarkAsReady}
             className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3.5 gap-2"
           >
-            <CheckCircle className="w-5 h-5" /> Mark as Ready & Assign Rider
+            {isChangeRider ? <RotateCcw className="w-5 h-5" /> : <CheckCircle className="w-5 h-5" />}
+            {isChangeRider ? 'Confirm & Change Rider' : 'Mark as Ready & Assign Rider'}
           </Button>
           <Button
             variant="outline"
@@ -434,9 +506,11 @@ export const MarkAsReadyAssignRider: React.FC = () => {
           >
             Go Back
           </Button>
-          <p className="text-center text-[10px] text-foreground/40 flex items-center justify-center gap-1">
-            <Lock className="w-3 h-3" /> This action cannot be undone.
-          </p>
+          {!isChangeRider && (
+            <p className="text-center text-[10px] text-foreground/40 flex items-center justify-center gap-1">
+              <Lock className="w-3 h-3" /> This action cannot be undone.
+            </p>
+          )}
         </motion.div>
       </div>
     </div>

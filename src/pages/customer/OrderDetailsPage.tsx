@@ -596,7 +596,7 @@ const OrderDetailsPage: React.FC = () => {
                 className="w-full h-11 bg-primary hover:bg-primary/95 text-white font-bold rounded-xl text-xs shadow-xs flex items-center justify-center gap-2"
               >
                 <CreditCard className="w-4 h-4" />
-                {isRetryingPayment ? retryLoadingText : 'Retry Payment (Paystack)'}
+                {isRetryingPayment ? retryLoadingText : 'Retry Payment'}
               </Button>
             </div>
           )}

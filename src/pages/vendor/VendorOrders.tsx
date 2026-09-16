@@ -21,10 +21,13 @@ import {
   Star,
   Bell,
   Clock,
-  Package
+  Package,
+  User,
+  Phone
 } from 'lucide-react';
 import BottomNav from '../../components/BottomNav';
 import PullToRefresh from '../../components/PullToRefresh';
+import { ChangeRiderBottomSheet } from '../../components/vendor/ChangeRiderBottomSheet';
 
 const EmptyState: React.FC<{ message: string; subMessage?: string }> = ({ message, subMessage }) => {
   return (
@@ -57,6 +60,15 @@ export const VendorOrders: React.FC = () => {
   const [showConfirmSheet, setShowConfirmSheet] = useState(false);
   const [showCancelSheet, setShowCancelSheet] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+
+  // Change Rider Sheet State
+  const [showChangeRiderSheet, setShowChangeRiderSheet] = useState(false);
+  const [orderForChangeRider, setOrderForChangeRider] = useState<any | null>(null);
+
+  const handleOpenChangeRider = (order: any) => {
+    setOrderForChangeRider(order);
+    setShowChangeRiderSheet(true);
+  };
 
   const queryClient = useQueryClient();
 
@@ -253,17 +265,63 @@ export const VendorOrders: React.FC = () => {
               </Button>
             )}
             {isReady && (
-              <Button
-                size="sm"
-                disabled
-                className="text-white bg-primary hover:bg-primary/90 text-xs font-semibold h-9 px-6 opacity-65"
-                onClick={(e) => e.stopPropagation()}
-              >
-                Awaiting Rider
-              </Button>
+              <>
+                {!order.extraData?.pickedUp ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-primary border-primary/30 hover:bg-primary/5 text-xs font-semibold h-9 px-4 flex items-center gap-1.5"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenChangeRider(order);
+                    }}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Change Rider
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled
+                    className="text-white bg-primary hover:bg-primary/90 text-xs font-semibold h-9 px-4 opacity-65"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Out for Delivery
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
+
+        {isReady && order.extraData?.rider && (
+          <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                <User className="w-3.5 h-3.5 text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-foreground truncate">
+                  {order.extraData.rider.fullName || order.extraData.rider.name || 'Assigned Rider'}
+                </p>
+                <p className="text-[10px] text-foreground/50 truncate">
+                  {order.extraData.rider.phoneNo ? order.extraData.rider.phoneNo : 'Assigned Rider'}
+                  {order.extraData.rider.estimatedPickupTime ? ` • ETA ~${order.extraData.rider.estimatedPickupTime}m` : ''}
+                </p>
+              </div>
+            </div>
+            {order.extraData.rider.phoneNo && (
+              <a
+                href={`tel:${order.extraData.rider.phoneNo}`}
+                onClick={(e) => e.stopPropagation()}
+                className="p-1.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors shrink-0 ml-2"
+                title="Call Rider"
+              >
+                <Phone className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+        )}
       </motion.div>
     );
   };
@@ -632,7 +690,25 @@ export const VendorOrders: React.FC = () => {
         </div>
       </BottomSheet>
 
-      {/* 3. Full Screen Order Details Modal */}
+      {/* 3. Change Rider Bottom Sheet */}
+      <ChangeRiderBottomSheet
+        isOpen={showChangeRiderSheet}
+        onClose={() => setShowChangeRiderSheet(false)}
+        order={orderForChangeRider}
+        onSuccess={(newRider) => {
+          if (selectedOrderForDetail && orderForChangeRider?.orderID === selectedOrderForDetail.orderID) {
+            setSelectedOrderForDetail((prev: any) => ({
+              ...prev,
+              extraData: {
+                ...prev?.extraData,
+                rider: newRider,
+              },
+            }));
+          }
+        }}
+      />
+
+      {/* 4. Full Screen Order Details Modal */}
       <AnimatePresence>
         {showDetailModal && selectedOrderForDetail && (
           <motion.div
@@ -738,6 +814,67 @@ export const VendorOrders: React.FC = () => {
                 </div>
               </div>
 
+              {/* Assigned Rider (if order is ready or has rider) */}
+              {selectedOrderForDetail.extraData?.rider && (
+                <div className="bg-white rounded-2xl p-4 border border-border/50 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-foreground/45 uppercase tracking-wider">Assigned Rider</p>
+                    <Badge
+                      variant={selectedOrderForDetail.extraData?.pickedUp ? 'primary' : 'warning'}
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border-0 ${
+                        selectedOrderForDetail.extraData?.pickedUp
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-warning/10 text-warning'
+                      }`}
+                    >
+                      {selectedOrderForDetail.extraData?.pickedUp ? 'Out for Delivery' : 'Awaiting Collection'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                        <User className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-sm text-foreground">
+                          {selectedOrderForDetail.extraData.rider.fullName || selectedOrderForDetail.extraData.rider.name || 'Assigned Rider'}
+                        </p>
+                        <p className="text-xs text-foreground/50 mt-0.5">
+                          {selectedOrderForDetail.extraData.rider.phoneNo || 'No phone number available'}
+                        </p>
+                      </div>
+                    </div>
+                    {selectedOrderForDetail.extraData.rider.phoneNo && (
+                      <a
+                        href={`tel:${selectedOrderForDetail.extraData.rider.phoneNo}`}
+                        className="p-2.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                        onClick={(e) => e.stopPropagation()}
+                        title="Call Rider"
+                      >
+                        <Phone className="w-4 h-4" />
+                      </a>
+                    )}
+                  </div>
+                  {selectedOrderForDetail.extraData.rider.estimatedPickupTime && (
+                    <p className="text-[11px] text-foreground/50 flex items-center gap-1 pt-2 border-t border-border/50">
+                      <Clock className="w-3 h-3 text-primary" />
+                      Estimated pickup: ~{selectedOrderForDetail.extraData.rider.estimatedPickupTime} mins
+                    </p>
+                  )}
+                  {!selectedOrderForDetail.extraData?.pickedUp && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenChangeRider(selectedOrderForDetail)}
+                      className="w-full text-primary border-primary/30 hover:bg-primary/5 text-xs font-semibold py-2 flex items-center justify-center gap-1.5 mt-2"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Change Rider
+                    </Button>
+                  )}
+                </div>
+              )}
+
               {/* Order Items */}
               <div className="bg-white rounded-2xl p-4 border border-border/50 shadow-sm space-y-3">
                 <p className="text-xs font-bold text-foreground/45 uppercase tracking-wider mb-1">Items list</p>
@@ -829,12 +966,25 @@ export const VendorOrders: React.FC = () => {
                 </Button>
               )}
               {selectedOrderForDetail.orderStatus === 'on_the_way' && (
-                <Button
-                  disabled
-                  className="w-full bg-primary hover:bg-primary/95 text-white font-bold py-3 opacity-65 border-0"
-                >
-                  Awaiting Rider Collection
-                </Button>
+                <>
+                  {!selectedOrderForDetail.extraData?.pickedUp ? (
+                    <Button
+                      onClick={() => {
+                        handleOpenChangeRider(selectedOrderForDetail);
+                      }}
+                      className="w-full bg-primary hover:bg-primary/95 text-white font-bold py-3 flex items-center justify-center gap-2"
+                    >
+                      <RotateCcw className="w-4 h-4" /> Change Assigned Rider
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled
+                      className="w-full bg-primary hover:bg-primary/95 text-white font-bold py-3 opacity-65 border-0"
+                    >
+                      Rider En Route - Out for Delivery
+                    </Button>
+                  )}
+                </>
               )}
               {(selectedOrderForDetail.orderStatus === 'delivered' || selectedOrderForDetail.orderStatus === 'completed') && (
                 <Button
