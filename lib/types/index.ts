@@ -22,6 +22,7 @@ export interface AuthUser {
   roles: string[];
   userType: 'customer' | 'vendor' | 'rider' | 'rider-admin';
   avatarUrl?: string;
+  avatarURL?: string;
   isVerified?: boolean;
 }
 
@@ -33,6 +34,7 @@ export interface LoginUser {
   role: string;
   userType: 'customer' | 'vendor' | 'rider' | 'rider-admin';
   avatarUrl?: string;
+  avatarURL?: string;
   token?: string;
   phoneNo?: string;
 
@@ -239,6 +241,7 @@ export interface CustomerOrderCard {
   riderName?: string | null;
   riderRole?: string;
   riderAvatarUrl?: string;
+  riderPhone?: string | null;
 }
 
 export interface CustomerOrdersPageData {
@@ -685,6 +688,8 @@ export enum UserProfileSection {
   Documents = 'documents',
   Payout = 'payout',
   Location = 'location',
+  OrganizationLogo = 'logo',
+  Avatar = 'avatar',
 }
 
 export interface UserProfilePatchPayload {

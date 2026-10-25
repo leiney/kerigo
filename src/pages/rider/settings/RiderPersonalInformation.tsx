@@ -1,16 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   User,
   Phone,
   Mail,
   CheckCircle,
-  Camera
+  Camera,
+  AlertCircle,
 } from 'lucide-react';
 import { Input, Button, Badge } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
+import { useAuth } from '../../../context/AuthContext';
 import { UserProfile, UserProfileSection } from '../../../types';
 import { BASE_URL, TENANT_ID } from '@/config';
 
@@ -18,6 +20,10 @@ const CACHE_KEY = 'rider_profile_cache';
 
 export const RiderPersonalInformation: React.FC = () => {
   const navigate = useNavigate();
+  const { updateUser } = useAuth();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [profile, setProfile] = useState<UserProfile | null>(() => {
     const cached = localStorage.getItem(CACHE_KEY);
     return cached ? JSON.parse(cached) : null;
@@ -99,12 +105,36 @@ export const RiderPersonalInformation: React.FC = () => {
     }
   };
 
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setUploadingAvatar(true);
+      setErrorMsg('');
+
+      const previewUrl = URL.createObjectURL(file);
+      setProfile((prev) => (prev ? { ...prev, avatarUrl: previewUrl } : null));
+
+      await authApi.updateAvatar(file);
+      const freshData = await authApi.getProfile();
+      setProfile(freshData);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(freshData));
+      updateUser(freshData);
+    } catch (err: any) {
+      console.error('Failed to update rider avatar:', err);
+      setErrorMsg(err?.message || 'Failed to update avatar. Please try again.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const handleCancel = () => {
     navigate('/rider/profile');
   };
 
   const profileAny = profile as any;
-  const avatarId = profileAny?.avatarUrl ?? profileAny?.avatar ?? '';
+  const avatarId = profileAny?.avatarURL ?? profileAny?.avatarUrl ?? profileAny?.avatar ?? '';
   const avatarUrl = avatarId
     ? (String(avatarId).startsWith('http') || String(avatarId).startsWith('/')
       ? String(avatarId)
@@ -143,9 +173,23 @@ export const RiderPersonalInformation: React.FC = () => {
       />
 
       <div className="px-4 space-y-6">
+        {errorMsg && (
+          <div className="bg-error/10 border border-error/20 rounded-xl p-3 flex items-center gap-2 text-xs text-error">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         {/* --- Profile Photo Section --- */}
         <div className="flex flex-col items-center pt-2">
           <div className="relative">
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarChange}
+            />
             <div className="w-24 h-24 rounded-full bg-secondary overflow-hidden border-2 border-border flex items-center justify-center">
               {avatarUrl ? (
                 <img
@@ -157,11 +201,22 @@ export const RiderPersonalInformation: React.FC = () => {
                 <span className="text-2xl font-bold text-primary">{initials}</span>
               )}
             </div>
-            <button className="absolute bottom-0 right-0 w-8 h-8 bg-primary rounded-full flex items-center justify-center border-2 border-white shadow-sm hover:scale-105 transition-transform">
-              <Camera className="w-4 h-4 text-white" />
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              className="absolute bottom-0 right-0 w-8 h-8 bg-primary rounded-full flex items-center justify-center border-2 border-white shadow-sm hover:scale-105 transition-transform"
+            >
+              {uploadingAvatar ? (
+                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Camera className="w-4 h-4 text-white" />
+              )}
             </button>
           </div>
-          <p className="text-xs font-semibold text-primary mt-3">Profile Photo</p>
+          <p className="text-xs font-semibold text-primary mt-3">
+            {uploadingAvatar ? 'Updating Photo...' : 'Profile Photo'}
+          </p>
         </div>
 
         {/* --- Form Fields --- */}

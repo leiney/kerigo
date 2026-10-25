@@ -12,6 +12,7 @@ import { customerApi, productApi, transactionApi, VendorsApi } from '../../../li
 import type { LocationDetails } from '../../../lib/types';
 import { openPaystackPopup } from '../../lib/paystack';
 import { StatusModal } from '../../components/shared/StatusModal';
+import { ImageWithFallback } from '../../components/shared/ImageWithFallback';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { buildFlattenedFormData } from '../../lib/multipart';
 import { savePrescriptionImages, loadPrescriptionImages, clearPrescriptionImages } from '../../lib/prescriptionStorage';
@@ -278,14 +279,33 @@ export const CartPage: React.FC = () => {
     setCheckoutLoadingText('Initiating payment...');
 
     try {
+      const deliveryFee = Math.round(Number(shippingInfo?.charges ?? 0) * 100) / 100;
+      const formattedItems = [
+        ...cartItems.map((item) => {
+          const qty = Math.max(1, Number(item.quantity || 1));
+          const name = qty > 1 ? `${qty}x ${item.name}` : item.name;
+          const linePrice = Math.round(Number(item.price) * qty * 100) / 100;
+          return { name, price: linePrice };
+        }),
+        ...(deliveryFee > 0 ? [{ name: 'Shipping Fee', price: deliveryFee }] : []),
+      ];
+
       const paymentData = {
         currency: 'KES',
         callbackURL: window.location.origin + '/customer/orders',
         paymentMethod: 'paystack',
-        customerInfo: customerData,
+        customerInfo: {
+          name: String(customerData.name || '').trim() || 'Customer',
+          phoneNo: String(customerData.phoneNo || '').trim(),
+          email: String(customerData.email || '').trim(),
+          country: String(customerData.country || 'Kenya').trim(),
+        },
         transactionInfo: {
           amount: Math.round(orderTotal * 100) / 100,
-          items: cartItems.map((item) => ({ name: item.name, price: Number(item.price) })),
+          items:
+            formattedItems.length > 0
+              ? formattedItems
+              : [{ name: `Order #${orderNo}`, price: Math.round(orderTotal * 100) / 100 }],
           accountReference: orderNo,
           digitalTransactionType: 'order',
         },
@@ -405,13 +425,29 @@ export const CartPage: React.FC = () => {
       setPendingOrderInfo({
         orderNo,
         orderTotal,
-        customerInfo: customerData,
+        customerInfo: {
+          name: String(customerData.name || '').trim(),
+          phoneNo: String(customerData.phoneNo || '').trim(),
+          email: String(customerData.email || '').trim(),
+          country: String(customerData.country || 'Kenya').trim(),
+        },
       });
+
+      const backendMsg = err?.response?.data?.error?.message || err?.response?.data?.message;
+      const details = err?.response?.data?.error?.details || err?.response?.data?.details;
+      let message = backendMsg || err?.message || 'Could not initiate payment. You can retry below.';
+      if (Array.isArray(details) && details.length > 0) {
+        const detailStr = details
+          .map((d: any) => `${d.path ? d.path + ': ' : ''}${d.message}`)
+          .join(', ');
+        message = `${message} (${detailStr})`;
+      }
+
       setStatusSheet({
         isOpen: true,
         type: 'error',
         title: 'Payment Initiation Error',
-        message: err.message || 'Could not initiate payment. You can retry below.',
+        message,
         onAction: () => setStatusSheet((prev) => ({ ...prev, isOpen: false })),
       });
     } finally {
@@ -497,10 +533,10 @@ export const CartPage: React.FC = () => {
       const orderNo = String(response?.order?.orderNo || '');
       const orderTotal = response?.order?.total ?? (subtotal + shippingInfo.charges);
       const customerData = {
-        name: response?.user?.fullName || currentFullName || '',
-        phoneNo: response?.user?.phoneNo || currentPhoneNo || '',
-        email: response?.user?.email || `${currentPhoneNo}@kerigo.ke`,
-        country: dropoffLocation?.country || 'Kenya',
+        name: String(response?.user?.fullName || currentFullName || '').trim() || 'Customer',
+        phoneNo: String(response?.user?.phoneNo || currentPhoneNo || '').trim(),
+        email: String(response?.user?.email || `${currentPhoneNo}@kerigo.ke`).trim(),
+        country: String(dropoffLocation?.country || 'Kenya').trim(),
       };
 
       await triggerPaystackPayment(orderNo, orderTotal, customerData);
@@ -602,10 +638,12 @@ export const CartPage: React.FC = () => {
                   className="relative bg-white border border-border rounded-2xl p-4 flex gap-4 items-start"
                 >
                   <div className="w-24 h-28 rounded-lg border border-border overflow-hidden shrink-0 bg-secondary flex items-center justify-center">
-                    <img
+                    <ImageWithFallback
                       src={item.image}
+                      fallbackSrc="/logo.png"
                       alt={item.name}
                       className="w-full h-full object-contain"
+                      containerClassName="w-full h-full"
                     />
                   </div>
 

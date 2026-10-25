@@ -21,6 +21,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { retryOrderPaystackPayment } from '../../lib/paystack';
 import { StatusModal } from '../../components/shared/StatusModal';
+import { ImageWithFallback } from '../../components/shared/ImageWithFallback';
 
 export const OrdersPage: React.FC = () => {
   const navigate = useNavigate();
@@ -147,6 +148,8 @@ export const OrdersPage: React.FC = () => {
 
           // Rider details (if any)
           const rider = order.rider || order.extraData?.rider || null;
+          const rawRiderAvatar = rider?.avatarURL || rider?.avatarUrl || rider?.avatar;
+          const riderAvatarUrl = rawRiderAvatar ? returnImageUrl(String(rawRiderAvatar)) : '/placeholder-avatar.webp';
 
           return {
             id: order.orderID,
@@ -164,7 +167,8 @@ export const OrdersPage: React.FC = () => {
             eta,
             riderName: rider?.name || rider?.fullName || null,
             riderRole: rider?.role || 'Your Rider',
-            riderAvatarUrl: rider?.avatarUrl || rider?.avatar || '/placeholder-avatar.webp',
+            riderAvatarUrl,
+            riderPhone: rider?.phoneNo || rider?.phone || null,
           };
         });
 
@@ -195,10 +199,12 @@ export const OrdersPage: React.FC = () => {
 
   const handleRetryPayment = async (orderCard: CustomerOrderCard) => {
     setRetryingOrderId(orderCard.id);
-    const orderData = orderCard.rawOrder || {
-      orderNo: orderCard.reference,
-      total: orderCard.total,
+    const orderData = {
+      ...(orderCard.rawOrder || {}),
+      orderNo: orderCard.reference || (orderCard.rawOrder as any)?.orderNo,
+      total: orderCard.total || (orderCard.rawOrder as any)?.total,
       orderID: orderCard.id,
+      id: orderCard.id,
     };
 
     await retryOrderPaystackPayment({
@@ -239,6 +245,8 @@ export const OrdersPage: React.FC = () => {
               }
             }
             const rider = order.rider || order.extraData?.rider || null;
+            const rawRiderAvatar = rider?.avatarURL || rider?.avatarUrl || rider?.avatar;
+            const riderAvatarUrl = rawRiderAvatar ? returnImageUrl(String(rawRiderAvatar)) : '/placeholder-avatar.webp';
             return {
               id: order.orderID,
               reference: order.orderNo || order.orderID,
@@ -255,7 +263,8 @@ export const OrdersPage: React.FC = () => {
               eta,
               riderName: rider?.name || rider?.fullName || null,
               riderRole: rider?.role || 'Your Rider',
-              riderAvatarUrl: rider?.avatarUrl || rider?.avatar || '/placeholder-avatar.webp',
+              riderAvatarUrl,
+              riderPhone: rider?.phoneNo || rider?.phone || null,
             };
           });
           normalized.sort((a, b) => {
@@ -316,14 +325,17 @@ export const OrdersPage: React.FC = () => {
     error: { pill: 'bg-red-100 text-red-600', dot: 'bg-red-500', eta: 'text-red-600', border: 'border-l-red-500' },
   };
 
-  const getActionButton = (icon: React.ComponentType<{ className?: string }>, label: string) => {
+  const getActionButton = (icon: React.ComponentType<{ className?: string }>, label: string, onClick?: () => void) => {
     const Icon = icon;
 
     return (
       <button
         type="button"
-        className="flex h-14 w-14 flex-col items-center justify-center rounded-md border border-border bg-white text-foreground/70 shadow-sm transition-colors hover:bg-secondary"
-        onClick={(event) => event.stopPropagation()}
+        className="flex h-14 w-14 flex-col items-center justify-center rounded-md border border-border bg-white text-foreground/70 shadow-sm transition-colors hover:bg-secondary cursor-pointer"
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick?.();
+        }}
       >
         <Icon className="h-4 w-4 text-primary" />
         <span className="mt-0.5 text-[9px] font-medium text-foreground">{label}</span>
@@ -458,7 +470,13 @@ export const OrdersPage: React.FC = () => {
               <div className="flex items-start justify-between mb-3">
                 <div className="flex items-start gap-2.5">
                   <div className="w-12 h-12 rounded-md overflow-hidden shrink-0 bg-primary/10 flex items-center justify-center border border-border">
-                    <img src={order.storeImageUrl} alt={order.storeName} className="w-full h-full object-contain" />
+                    <ImageWithFallback
+                      src={order.storeImageUrl}
+                      fallbackSrc="/logo.png"
+                      alt={order.storeName}
+                      className="w-full h-full object-contain"
+                      containerClassName="w-full h-full"
+                    />
                   </div>
                   <div>
                     <h4 className="font-bold text-sm leading-tight">{order.reference}</h4>
@@ -490,32 +508,50 @@ export const OrdersPage: React.FC = () => {
                 </div>
               </div>
 
-              {order.riderName ? (
-                <>
-                  <div className="h-px bg-border/50 w-full my-2.5" />
+              {(() => {
+                const isOnTheWay = order.status === 'On the Way' || order.rawStatus === 'on_the_way' || order.rawStatus === 'on the way' || order.rawStatus === 'ongoing';
+                const hasAssignedRider = Boolean(order.riderName && order.riderName.trim());
+                const shouldShowRider = hasAssignedRider && isOnTheWay;
 
-                  {/* Rider Section */}
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-gray-200 overflow-hidden border border-white shadow-sm flex items-center justify-center text-sm font-bold text-foreground/80">
-                    {order.riderAvatarUrl ? (
-                      <img src={order.riderAvatarUrl} alt={order.riderName ?? 'Rider'} className="w-full h-full object-cover" />
-                    ) : (
-                      <span>{order.riderName?.charAt(0).toUpperCase() ?? 'R'}</span>
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-foreground">{order.riderName}</p>
-                    <p className="text-[10px] text-foreground/50">{order.riderRole}</p>
-                  </div>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  {getActionButton(Phone, 'Call')}
-                </div>
-              </div>
-                </>
-              ) : null}
+                if (!shouldShowRider) return null;
+
+                return (
+                  <>
+                    <div className="h-px bg-border/50 w-full my-2.5" />
+
+                    {/* Rider Section */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-gray-200 overflow-hidden border border-white shadow-sm flex items-center justify-center text-sm font-bold text-foreground/80">
+                          {order.riderAvatarUrl ? (
+                            <ImageWithFallback
+                              src={order.riderAvatarUrl}
+                              fallbackSrc="/placeholder-avatar.webp"
+                              alt={order.riderName ?? 'Rider'}
+                              className="w-full h-full object-cover"
+                              containerClassName="w-full h-full rounded-full"
+                            />
+                          ) : (
+                            <span>{order.riderName?.charAt(0).toUpperCase() ?? 'R'}</span>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-foreground">{order.riderName}</p>
+                          <p className="text-[10px] text-foreground/50">{order.riderRole}</p>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        {getActionButton(Phone, 'Call', () => {
+                          if (order.riderPhone) {
+                            window.location.href = `tel:${order.riderPhone}`;
+                          }
+                        })}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
               {order.paymentStatus === 'pending' && (
                 <div className="mt-2.5 pt-2 border-t border-border/50 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-amber-600 flex items-center gap-1.5">

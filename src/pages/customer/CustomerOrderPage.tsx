@@ -20,11 +20,12 @@ import BottomNav from '../../components/BottomNav';
 import { useAuthStore } from '../../store/authStore';
 import { selectCartCount, useCartStore } from '../../store/cartStore';
 import { productApi, VendorsApi } from '../../../lib/api';
-import { returnImageUrl } from '../../../config';
+import { returnImageUrl, BASE_URL, TENANT_ID } from '../../../config';
 import type {  OrderStep, ProductPayload } from '../../../lib/types';
 import PullToRefresh from '../../components/PullToRefresh';
 import { retryOrderPaystackPayment } from '../../lib/paystack';
 import { StatusModal } from '../../components/shared/StatusModal';
+import { ImageWithFallback } from '../../components/shared/ImageWithFallback';
 
 
 
@@ -60,6 +61,14 @@ export const CustomerHomePage: React.FC = () => {
     ? user.fullName.split(' ')[0]
     : (user?.username ?? 'User');
   const userInitial = greetingName.charAt(0).toUpperCase();
+
+  const userAny = user as any;
+  const avatarId = userAny?.avatarURL || userAny?.avatar || userAny?.avatarUrl || userAny?.profilePhoto || userAny?.profileImage || userAny?.photo;
+  const avatarUrl = avatarId
+    ? (typeof avatarId === 'string' && (avatarId.startsWith('http') || avatarId.startsWith('data:') || avatarId.startsWith('/'))
+      ? String(avatarId)
+      : `${BASE_URL}/resources/download/${avatarId}?tenant-id=${TENANT_ID}`)
+    : '';
 
   const latestOrderQuery = useQuery<any>({
     queryKey: ['customerLatestOrder'],
@@ -342,9 +351,23 @@ export const CustomerHomePage: React.FC = () => {
       {/* --- Header --- */}
       <header className="px-4 pt-5 pb-3 flex items-start justify-between sticky top-0 bg-background z-40">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center border border-border shadow-sm">
-            <span className="text-primary font-bold text-lg">{userInitial}</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/customer/profile')}
+            className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center border border-border shadow-sm overflow-hidden cursor-pointer"
+          >
+            {avatarUrl ? (
+              <ImageWithFallback
+                src={avatarUrl}
+                fallbackSrc="/placeholder-avatar.webp"
+                alt={greetingName}
+                className="w-full h-full object-cover"
+                containerClassName="w-full h-full rounded-full"
+              />
+            ) : (
+              <span className="text-primary font-bold text-lg">{userInitial}</span>
+            )}
+          </button>
           <div>
           <motion.h1
             initial={{ opacity: 0, y: -10 }}
@@ -492,10 +515,12 @@ export const CustomerHomePage: React.FC = () => {
               </div>
               
               <div className="w-24 h-24 shrink-0 relative">
-                <img
+                <ImageWithFallback
                   src="/shopping-bag.png"
+                  fallbackSrc="/shopping-bag.png"
                   alt="Groceries"
                   className="w-full h-full object-contain drop-shadow-sm"
+                  containerClassName="w-full h-full"
                 />
               </div>
             </div>
@@ -639,7 +664,13 @@ export const CustomerHomePage: React.FC = () => {
                 >
                   {/* Image */}
                   <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-gray-100">
-                      <img src={getPastOrderImageUrl(order)} alt={getPastOrderLabel(order)} className="w-full h-full object-cover" />
+                    <ImageWithFallback
+                      src={getPastOrderImageUrl(order)}
+                      fallbackSrc="/logo.png"
+                      alt={getPastOrderLabel(order)}
+                      className="w-full h-full object-cover"
+                      containerClassName="w-full h-full"
+                    />
                   </div>
 
                   {/* Details */}
@@ -773,7 +804,13 @@ export const CustomerHomePage: React.FC = () => {
                      className="min-w-36 bg-white rounded-2xl p-2 border border-border/50 shadow-sm flex flex-col items-start text-start"
                    >
                      <div className="w-full h-20 rounded-lg overflow-hidden mb-2.5 bg-gray-100">
-                       <img src={imageUrl} alt={product.name} className="w-full h-full object-cover" />
+                       <ImageWithFallback
+                         src={imageUrl}
+                         fallbackSrc="/logo.png"
+                         alt={product.name}
+                         className="w-full h-full object-cover"
+                         containerClassName="w-full h-full"
+                       />
                      </div>
                      <h4 className="font-bold text-xs text-foreground line-clamp-1">{product.name}</h4>
                      <p className="text-[11px] text-foreground/50 mt-0.5">

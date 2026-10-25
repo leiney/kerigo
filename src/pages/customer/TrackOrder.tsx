@@ -59,6 +59,16 @@ function FitMapBounds({ bounds }: { bounds: L.LatLngBounds }) {
   return null;
 }
 
+function MapReadyNotifier({ onReady }: { onReady: () => void }) {
+  const map = useMap();
+  React.useEffect(() => {
+    if (map) {
+      map.whenReady(onReady);
+    }
+  }, [map, onReady]);
+  return null;
+}
+
 const formatOrderItems = (items: unknown, fallbackCount?: number): string => {
   if (typeof items === 'string') {
     return items;
@@ -91,21 +101,35 @@ export const TrackOrder: React.FC = () => {
   const { orderId } = useParams();
   const [mapCenter, setMapCenter] = useState<L.LatLngExpression | null>(null);
   const [orderState, setOrderState] = useState<any | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMapReady, setIsMapReady] = useState(false);
 
   const resolvedOrderId = orderId ?? location.state?.orderId;
 
   const extractLatestRiderCoords = (order: any) => {
-    const explicitLat = order?.extraData?.rider?.lat ?? order?.extraData?.rider?.location?.latitude;
-    const explicitLng = order?.extraData?.rider?.lng ?? order?.extraData?.rider?.location?.longitude;
-    if (typeof explicitLat === 'number' && typeof explicitLng === 'number') {
+    const explicitLat = Number(
+      order?.extraData?.rider?.lat ??
+      order?.extraData?.rider?.location?.latitude ??
+      order?.rider?.lat ??
+      order?.rider?.location?.latitude
+    );
+    const explicitLng = Number(
+      order?.extraData?.rider?.lng ??
+      order?.extraData?.rider?.location?.longitude ??
+      order?.rider?.lng ??
+      order?.rider?.location?.longitude
+    );
+    if (!isNaN(explicitLat) && !isNaN(explicitLng) && explicitLat !== 0 && explicitLng !== 0) {
       return { lat: explicitLat, lng: explicitLng };
     }
 
     const coordinates = order?.extraData?.cordinates ?? order?.extraData?.coordinates ?? [];
     if (Array.isArray(coordinates) && coordinates.length > 0) {
       const latest = coordinates[coordinates.length - 1];
-      if (latest && typeof latest.latitude === 'number' && typeof latest.longitude === 'number') {
-        return { lat: latest.latitude, lng: latest.longitude };
+      const lat = Number(latest?.latitude);
+      const lng = Number(latest?.longitude);
+      if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+        return { lat, lng };
       }
     }
 
@@ -116,8 +140,8 @@ export const TrackOrder: React.FC = () => {
     const coordinates = order?.extraData?.cordinates ?? order?.extraData?.coordinates ?? [];
     if (Array.isArray(coordinates) && coordinates.length > 0) {
       return coordinates
-        .filter((point: any) => typeof point.latitude === 'number' && typeof point.longitude === 'number')
-        .map((point: any) => [point.latitude, point.longitude] as [number, number]);
+        .map((point: any) => [Number(point.latitude), Number(point.longitude)] as [number, number])
+        .filter(([lat, lng]) => !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0);
     }
     return [];
   };
@@ -132,7 +156,7 @@ export const TrackOrder: React.FC = () => {
       if (riderCoords.lat !== 0 && riderCoords.lng !== 0) {
         setMapCenter([riderCoords.lat, riderCoords.lng]);
       } else if (fetched?.extraData?.vendor?.location) {
-        setMapCenter([fetched.extraData.vendor.location.latitude, fetched.extraData.vendor.location.longitude]);
+        setMapCenter([Number(fetched.extraData.vendor.location.latitude), Number(fetched.extraData.vendor.location.longitude)]);
       }
     } catch (e) {
       console.error('[TrackOrder] Failed to load order details:', e);
@@ -145,10 +169,14 @@ export const TrackOrder: React.FC = () => {
     if (!resolvedOrderId) {
       setOrderState(null);
       setMapCenter(null);
+      setIsLoading(false);
       return;
     }
 
     let mounted = true;
+    setIsLoading(true);
+    setIsMapReady(false);
+
     (async () => {
       try {
         const fetched = await productApi.getOrderDetails(resolvedOrderId);
@@ -159,10 +187,14 @@ export const TrackOrder: React.FC = () => {
         if (riderCoords.lat !== 0 && riderCoords.lng !== 0) {
           setMapCenter([riderCoords.lat, riderCoords.lng]);
         } else if (fetched?.extraData?.vendor?.location) {
-          setMapCenter([fetched.extraData.vendor.location.latitude, fetched.extraData.vendor.location.longitude]);
+          setMapCenter([Number(fetched.extraData.vendor.location.latitude), Number(fetched.extraData.vendor.location.longitude)]);
         }
       } catch (e) {
         console.error('[TrackOrder] Failed to load order details:', e);
+      } finally {
+        if (mounted) {
+          setIsLoading(false);
+        }
       }
     })();
     return () => {
@@ -276,26 +308,60 @@ export const TrackOrder: React.FC = () => {
   const hasOrder = !!orderState;
   const order = orderState;
 
-  const storeLat = order?.extraData?.vendor?.location?.latitude;
-  const storeLng = order?.extraData?.vendor?.location?.longitude;
+  const storeLat = Number(
+    order?.extraData?.vendor?.location?.latitude ??
+    order?.vendor?.location?.latitude ??
+    order?.vendor?.locationDetails?.latitude ??
+    order?.store?.location?.latitude ??
+    0
+  );
+  const storeLng = Number(
+    order?.extraData?.vendor?.location?.longitude ??
+    order?.vendor?.location?.longitude ??
+    order?.vendor?.locationDetails?.longitude ??
+    order?.store?.location?.longitude ??
+    0
+  );
 
   const riderCoords = extractLatestRiderCoords(order);
   const riderLat = riderCoords.lat;
   const riderLng = riderCoords.lng;
 
-  const destLat = order?.extraData?.location?.latitude;
-  const destLng = order?.extraData?.location?.longitude;
+  const destLat = Number(
+    order?.extraData?.location?.latitude ??
+    order?.deliveryAddress?.latitude ??
+    order?.location?.latitude ??
+    order?.locationDetails?.latitude ??
+    0
+  );
+  const destLng = Number(
+    order?.extraData?.location?.longitude ??
+    order?.deliveryAddress?.longitude ??
+    order?.location?.longitude ??
+    order?.locationDetails?.longitude ??
+    0
+  );
 
   const store = {
-    name: order?.extraData?.vendor?.name ?? 'Store',
-    description: order?.extraData?.vendor?.location?.address ?? 'Vendor pickup location',
-    lat: typeof storeLat === 'number' ? storeLat : 0,
-    lng: typeof storeLng === 'number' ? storeLng : 0,
+    name: order?.extraData?.vendor?.name ?? order?.vendor?.name ?? 'Store',
+    description: order?.extraData?.vendor?.location?.address ?? order?.vendor?.location?.address ?? 'Vendor pickup location',
+    lat: !isNaN(storeLat) ? storeLat : 0,
+    lng: !isNaN(storeLng) ? storeLng : 0,
   };
 
-  const riderName = order?.extraData?.rider?.fullName ?? order?.extraData?.rider?.name ?? '';
-  const riderPhone = order?.extraData?.rider?.phoneNo ?? null;
-  const riderPickupTime = order?.extraData?.rider?.estimatedPickupTime ?? null;
+  const riderName =
+    order?.extraData?.rider?.fullName ??
+    order?.extraData?.rider?.name ??
+    order?.rider?.fullName ??
+    order?.rider?.name ??
+    '';
+  const riderPhone =
+    order?.extraData?.rider?.phoneNo ??
+    order?.extraData?.rider?.phone ??
+    order?.rider?.phoneNo ??
+    order?.rider?.phone ??
+    null;
+  const riderPickupTime = order?.extraData?.rider?.estimatedPickupTime ?? order?.rider?.estimatedPickupTime ?? null;
   const rider = {
     name: riderName,
     phone: riderPhone,
@@ -307,8 +373,8 @@ export const TrackOrder: React.FC = () => {
   const deliveryLocation = {
     label: order?.extraData?.location?.address ? 'Delivery Address' : 'Customer Address',
     description: order?.extraData?.location?.address ?? 'Customer delivery location',
-    lat: typeof destLat === 'number' ? destLat : 0,
-    lng: typeof destLng === 'number' ? destLng : 0,
+    lat: !isNaN(destLat) ? destLat : 0,
+    lng: !isNaN(destLng) ? destLng : 0,
   };
 
   const currentStepKey = mapStatusToStepKey(getLatestStatus(order));
@@ -329,7 +395,9 @@ export const TrackOrder: React.FC = () => {
 
   const latestRawStatus = (getLatestStatus(order) || '').toLowerCase();
   const orderStatus = formatStatus(latestRawStatus);
-  const isOnTheWay = orderStatus === 'On the Way' || latestRawStatus === 'on_the_way' || latestRawStatus === 'on the way';
+  const isOnTheWay = orderStatus === 'On the Way' || latestRawStatus === 'on_the_way' || latestRawStatus === 'on the way' || latestRawStatus === 'ongoing';
+  const hasAssignedRider = Boolean(riderName && riderName.trim() && riderName.trim().toLowerCase() !== 'your rider');
+  const shouldShowRider = hasAssignedRider && isOnTheWay;
   const eta = order?.deliveryDurationLength
     ? `${order.deliveryDurationLength} ${order.deliveryDurationType || 'days'}`
     : (order?.eta || '2 days');
@@ -396,7 +464,7 @@ export const TrackOrder: React.FC = () => {
 
         {/* --- Main Content --- */}
         <div className="px-2.5 space-y-2.5">
-          {!hasOrder ? (
+          {!hasOrder && !isLoading ? (
             <div className="bg-white rounded-3xl p-6 border border-border/50 shadow-sm text-center">
               <p className="text-sm font-semibold text-foreground">Order data unavailable</p>
               <p className="mt-2 text-xs text-foreground/60">
@@ -406,7 +474,7 @@ export const TrackOrder: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-primary border-primary/20 hover:bg-primary/5 h-10 px-4 text-[12px] font-semibold"
+                  className="text-primary border-primary/20 hover:bg-primary/5 h-10 px-4 text-[12px] font-semibold cursor-pointer"
                   onClick={() => navigate(-1)}
                 >
                   Back to orders
@@ -420,7 +488,7 @@ export const TrackOrder: React.FC = () => {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="relative rounded-2xl overflow-hidden border border-border/50 shadow-sm h-105"
+            className="relative rounded-2xl overflow-hidden border border-border/50 shadow-sm h-105 bg-gray-50"
           >
             {isOnTheWay && (
               <div className="absolute top-3 left-3 right-3 z-10 bg-white/95 backdrop-blur-md rounded-2xl p-2.5 shadow-md border border-border/50 flex items-center justify-between pointer-events-auto">
@@ -439,110 +507,130 @@ export const TrackOrder: React.FC = () => {
                 </span>
               </div>
             )}
-            {routeCoordinates.length ? (
-              <MapContainer
-                center={mapCenter ?? [routeCoordinates[0]?.[0] ?? -1.2920656, routeCoordinates[0]?.[1] ?? 36.8219467]}
-                zoom={14}
-                scrollWheelZoom={false}
-                className="w-full h-full z-0"
-                zoomControl={false}
-              >
-                <TileLayer
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
 
-                <Polyline positions={routeCoordinates} color="#3f940e" weight={4} opacity={0.8} dashArray="5, 5" />
+            {isLoading ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 bg-gray-50">
+                <div className="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs font-medium text-foreground/70">Loading map...</p>
+              </div>
+            ) : routeCoordinates.length > 0 ? (
+              <>
+                <MapContainer
+                  center={mapCenter ?? [routeCoordinates[0]?.[0] ?? -1.2920656, routeCoordinates[0]?.[1] ?? 36.8219467]}
+                  zoom={14}
+                  scrollWheelZoom={false}
+                  className="w-full h-full z-0"
+                  zoomControl={false}
+                  whenReady={() => setIsMapReady(true)}
+                >
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  <MapReadyNotifier onReady={() => setIsMapReady(true)} />
 
-                {store.lat !== 0 && store.lng !== 0 && (
-                  <Marker position={[store.lat, store.lng]} icon={createCustomIcon('#3f940e')}>
-                    <Popup>
-                      <div className="p-2">
-                        <p className="font-bold text-sm">{store.name}</p>
-                        <p className="text-xs text-gray-600">{store.description}</p>
-                      </div>
-                    </Popup>
-                  </Marker>
+                  <Polyline positions={routeCoordinates} color="#3f940e" weight={4} opacity={0.8} dashArray="5, 5" />
+
+                  {store.lat !== 0 && store.lng !== 0 && (
+                    <Marker position={[store.lat, store.lng]} icon={createCustomIcon('#3f940e')}>
+                      <Popup>
+                        <div className="p-2">
+                          <p className="font-bold text-sm">{store.name}</p>
+                          <p className="text-xs text-gray-600">{store.description}</p>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  )}
+
+                  {rider.lat !== 0 && rider.lng !== 0 && (
+                    <Marker position={[rider.lat, rider.lng]} icon={createCustomIcon('#3f940e')}>
+                      <Popup>
+                        <div className="p-2">
+                          <p className="font-bold text-sm">Rider location</p>
+                          <p className="text-xs text-gray-600">Live rider position</p>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  )}
+
+                  {deliveryLocation.lat !== 0 && deliveryLocation.lng !== 0 && (
+                    <Marker position={[deliveryLocation.lat, deliveryLocation.lng]} icon={createCustomIcon('#3b82f6')}>
+                      <Popup>
+                        <div className="p-2">
+                          <p className="font-bold text-sm">{deliveryLocation.label}</p>
+                          <p className="text-xs text-gray-600">{deliveryLocation.description}</p>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  )}
+
+                  {mapBounds && <FitMapBounds bounds={mapBounds} />}
+                </MapContainer>
+
+                {!isMapReady && (
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 bg-gray-50/90 backdrop-blur-xs">
+                    <div className="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin" />
+                    <p className="text-xs font-medium text-foreground/70">Loading map...</p>
+                  </div>
                 )}
-
-                {rider.lat !== 0 && rider.lng !== 0 && (
-                  <Marker position={[rider.lat, rider.lng]} icon={createCustomIcon('#3f940e')}>
-                    <Popup>
-                      <div className="p-2">
-                        <p className="font-bold text-sm">Rider location</p>
-                        <p className="text-xs text-gray-600">Live rider position</p>
-                      </div>
-                    </Popup>
-                  </Marker>
-                )}
-
-                {deliveryLocation.lat !== 0 && deliveryLocation.lng !== 0 && (
-                  <Marker position={[deliveryLocation.lat, deliveryLocation.lng]} icon={createCustomIcon('#3b82f6')}>
-                    <Popup>
-                      <div className="p-2">
-                        <p className="font-bold text-sm">{deliveryLocation.label}</p>
-                        <p className="text-xs text-gray-600">{deliveryLocation.description}</p>
-                      </div>
-                    </Popup>
-                  </Marker>
-                )}
-
-                {mapBounds && <FitMapBounds bounds={mapBounds} />}
-              </MapContainer>
+              </>
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-foreground/40">Map unavailable</div>
+              <div className="w-full h-full flex items-center justify-center text-foreground/40 text-sm">
+                Map unavailable
+              </div>
             )}
           </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary shrink-0">
-                  {rider.name
-                    ? rider.name
-                        .split(' ')
-                        .filter((part: string) => Boolean(part))
-                        .slice(0, 2)
-                        .map((part: string) => part[0].toUpperCase())
-                        .join('')
-                    : 'R'}
+          {shouldShowRider && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 }}
+              className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary shrink-0">
+                    {rider.name
+                      ? rider.name
+                          .split(' ')
+                          .filter((part: string) => Boolean(part))
+                          .slice(0, 2)
+                          .map((part: string) => part[0].toUpperCase())
+                          .join('')
+                      : 'R'}
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm text-foreground">
+                      {rider.name}
+                    </p>
+                    <p className="text-xs text-foreground/50">
+                      Assigned rider
+                    </p>
+                    {rider.phone ? (
+                      <p className="text-[11px] text-foreground/70 mt-1">Phone: {rider.phone}</p>
+                    ) : null}
+                  </div>
                 </div>
-                <div>
-                  <p className="font-bold text-sm text-foreground">
-                    {rider.name || 'No rider assigned'}
-                  </p>
-                  <p className="text-xs text-foreground/50">
-                    {rider.name ? 'Assigned rider' : 'Rider details unavailable'}
-                  </p>
-                  {rider.phone ? (
-                    <p className="text-[11px] text-foreground/70 mt-1">Phone: {rider.phone}</p>
-                  ) : (
-                    <p className="text-[11px] text-foreground/50 mt-1">Phone unavailable</p>
-                  )}
-                </div>
-              </div>
 
-              {rider.phone ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-primary border-primary/20 hover:bg-primary/5 h-8 px-3 text-[11px] font-semibold gap-1"
-                  >
-                    <Phone className="w-4 h-4" />
-                    Call
-                  </Button>
-                </div>
-              ) : (
-                <div className="text-xs text-foreground/50">No rider contact available</div>
-              )}
-            </div>
-          </motion.div>
+                {rider.phone ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        window.location.href = `tel:${rider.phone}`;
+                      }}
+                      className="text-primary border-primary/20 hover:bg-primary/5 h-8 px-3 text-[11px] font-semibold gap-1 cursor-pointer"
+                    >
+                      <Phone className="w-4 h-4" />
+                      Call
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </motion.div>
+          )}
 
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -574,7 +662,7 @@ export const TrackOrder: React.FC = () => {
             className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm"
           >
             <div className="flex items-center justify-between">
-              {order?.steps?.map((step: any, index: number) => (
+              {orderSteps.map((step: any, index: number) => (
                 <div key={index} className="flex flex-col items-center flex-1 relative">
                   <div className="relative z-10">
                     <div
@@ -617,7 +705,7 @@ export const TrackOrder: React.FC = () => {
                   </span>
                   <span className="text-[10px] text-foreground/40 mt-0.5">{step.time}</span>
 
-                  {index < ((order?.steps?.length ?? 0) - 1) && (
+                  {index < (orderSteps.length - 1) && (
                     <div className="absolute top-5 left-[calc(50%+20px)] w-[calc(100%-40px)] h-0.5 -translate-y-1/2">
                       <div
                         className={`h-full rounded-full ${

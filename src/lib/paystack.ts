@@ -1,5 +1,5 @@
 import PaystackPop from '@paystack/inline-js';
-import { transactionApi } from '../../lib/api';
+import { transactionApi, productApi } from '../../lib/api';
 
 export interface PaystackInlineOptions {
   publicKey?: string;
@@ -66,43 +66,136 @@ export const retryOrderPaystackPayment = async ({
   onError,
 }: RetryOrderPaystackPaymentParams): Promise<void> => {
   try {
-    const orderNo = String(order.orderNo || order.reference || order.id || order.orderID || '');
+    const lookupId = String(
+      order.orderID || order.id || order.orderNo || order.reference || ''
+    ).trim();
+
+    // Fetch full order details if needed to guarantee populated item names, prices, and shipping charges
+    let fullOrder = order;
+    if (lookupId) {
+      try {
+        const freshDetails = await productApi.getOrderDetails(lookupId);
+        if (freshDetails && typeof freshDetails === 'object') {
+          fullOrder = { ...order, ...freshDetails };
+        }
+      } catch (fetchErr) {
+        console.warn('Could not fetch latest order details for payment retry:', fetchErr);
+      }
+    }
+
+    const orderNo = String(
+      fullOrder.orderNo || fullOrder.reference || fullOrder.orderID || fullOrder.id || lookupId || ''
+    ).trim();
+
     if (!orderNo) {
       throw new Error('Order number is missing.');
     }
 
-    const orderTotal = Number(
-      order.summary?.total ?? order.total ?? order.subTotal ?? order.amount ?? 0
-    );
-    if (!orderTotal || isNaN(orderTotal)) {
+    const orderTotal = Math.round(
+      Number(
+        fullOrder.total ??
+        fullOrder.summary?.total ??
+        fullOrder.amount ??
+        fullOrder.subTotal ??
+        order.total ??
+        0
+      ) * 100
+    ) / 100;
+
+    if (!orderTotal || isNaN(orderTotal) || orderTotal <= 0) {
       throw new Error('Invalid order total.');
     }
 
-    const customerName =
-      order.customer?.name ||
-      order.customer?.fullName ||
-      order.extraData?.customer?.name ||
+    const customerName = String(
+      fullOrder.customer?.name ||
+      fullOrder.customer?.fullName ||
+      fullOrder.extraData?.customer?.name ||
+      fullOrder.extraData?.customer?.fullName ||
       user?.fullName ||
-      'Customer';
+      user?.name ||
+      'Customer'
+    ).trim();
 
-    const customerPhone =
-      order.extraData?.paymentInfo?.phoneNo ||
-      order.extraData?.customer?.phoneNo ||
-      order.customer?.phoneNo ||
+    // Phone number must be a string for backend validation
+    const rawPhone =
+      fullOrder.extraData?.paymentInfo?.phoneNo ||
+      fullOrder.extraData?.customer?.phoneNo ||
+      fullOrder.customer?.phoneNo ||
+      fullOrder.customer?.phone ||
       user?.phoneNo ||
+      user?.phone ||
       '';
+    const customerPhone = String(rawPhone || '').trim();
 
-    const customerEmail =
-      order.customer?.email ||
-      order.extraData?.customer?.email ||
+    const customerEmail = String(
+      fullOrder.customer?.email ||
+      fullOrder.extraData?.customer?.email ||
       user?.email ||
-      (customerPhone ? `${customerPhone}@kerigo.ke` : 'customer@kerigo.ke');
+      (customerPhone ? `${customerPhone.replace(/[^0-9]/g, '')}@kerigo.ke` : 'customer@kerigo.ke')
+    ).trim();
 
-    const rawItems: any[] = order.items || order.orderItems || [];
-    const items = rawItems.map((item: any) => ({
-      name: String(item.name || item.variant?.name || 'Order item'),
-      price: Number(item.price || item.variant?.price || 0),
-    }));
+    const shippingCharges = Math.round(
+      Number(
+        fullOrder.shippingCharges ??
+        fullOrder.summary?.deliveryFee ??
+        fullOrder.summary?.shippingFee ??
+        fullOrder.deliveryFee ??
+        fullOrder.shippingFee ??
+        fullOrder.extraData?.shippingCharges ??
+        fullOrder.extraData?.deliveryFee ??
+        fullOrder.extraData?.shippingInfo?.charges ??
+        0
+      ) * 100
+    ) / 100;
+
+    const rawItems: any[] = fullOrder.items || fullOrder.orderItems || [];
+    let items = rawItems
+      .map((item: any) => {
+        const qty = Math.max(1, Number(item.quantity || 1));
+        const rawName = String(
+          item.name ||
+          item.product?.name ||
+          item.variant?.name ||
+          item.title ||
+          item.productName ||
+          'Order item'
+        ).trim();
+        const name = qty > 1 && !rawName.startsWith(`${qty}x`) ? `${qty}x ${rawName}` : rawName;
+        const unitPrice = Number(item.variant?.price ?? item.price ?? item.unitPrice ?? 0);
+        const linePrice = Math.round(Number(item.totalPrice ?? (unitPrice * qty)) * 100) / 100;
+        return { name, price: linePrice };
+      })
+      .filter((item) => item.name);
+
+    const itemsPriceSum = items.reduce((sum, item) => sum + item.price, 0);
+
+    // If item prices are 0 or missing, allocate (orderTotal - shippingCharges) so item price is never 0
+    if (items.length > 0 && itemsPriceSum === 0) {
+      const remainingForItems = Math.max(0, Math.round((orderTotal - shippingCharges) * 100) / 100);
+      if (items.length === 1) {
+        items[0].price = remainingForItems;
+      } else {
+        const perItem = Math.round((remainingForItems / items.length) * 100) / 100;
+        items = items.map((item, idx) => ({
+          ...item,
+          price:
+            idx === items.length - 1
+              ? Math.round((remainingForItems - perItem * (items.length - 1)) * 100) / 100
+              : perItem,
+        }));
+      }
+    } else if (items.length === 0) {
+      const remainingForItems = Math.max(0, Math.round((orderTotal - shippingCharges) * 100) / 100);
+      items = [{ name: `Order #${orderNo}`, price: remainingForItems }];
+    }
+
+    // Include shipping charges as a separate line item if present
+    if (shippingCharges > 0) {
+      items.push({
+        name: 'Shipping Fee',
+        price: shippingCharges,
+      });
+    }
 
     const paymentData = {
       currency: 'KES',
@@ -112,18 +205,19 @@ export const retryOrderPaystackPayment = async ({
         name: customerName,
         phoneNo: customerPhone,
         email: customerEmail,
-        country: order.extraData?.location?.country || 'Kenya',
+        country: fullOrder.extraData?.location?.country || 'Kenya',
       },
       transactionInfo: {
-        amount: Math.round(orderTotal * 100) / 100,
-        items: items.length > 0 ? items : [{ name: `Order #${orderNo}`, price: orderTotal }],
+        amount: orderTotal,
+        items,
         accountReference: orderNo,
         digitalTransactionType: 'order',
       },
     };
 
+    console.log('Initiating Paystack payment with payload:', paymentData);
     const initPaymentRes = await transactionApi.initiate(paymentData);
-    console.log('Retry payment initialized:', initPaymentRes);
+    console.log('Payment initialized:', initPaymentRes);
 
     const info = initPaymentRes?.info || (initPaymentRes as any)?.data || initPaymentRes || {};
     const accessCode = info.accessCode || info.access_code;
@@ -131,44 +225,61 @@ export const retryOrderPaystackPayment = async ({
     const initReference = info.reference || info.ref || orderNo;
     const payEmail = info.email || customerEmail;
 
-    if (!accessCode && !publicKey) {
+    if (accessCode || publicKey) {
+      await openPaystackPopup({
+        publicKey,
+        accessCode,
+        reference: initReference,
+        email: payEmail,
+        amount: orderTotal,
+        currency: 'KES',
+        onSuccess: async (paystackCallbackRes) => {
+          const receiptNo = paystackCallbackRes?.reference || initReference;
+          try {
+            const verifyRes = await transactionApi.verify(receiptNo);
+            console.log('Transaction verified:', verifyRes);
+            await onSuccess(receiptNo, verifyRes);
+          } catch (verifyErr: any) {
+            console.error('Payment verification failed:', verifyErr);
+            if (onError) {
+              onError(
+                verifyErr instanceof Error
+                  ? verifyErr
+                  : new Error(verifyErr?.message || 'Payment verification failed')
+              );
+            }
+          }
+        },
+        onClose: () => {
+          if (onClose) onClose();
+        },
+        onError: (err) => {
+          console.error('Paystack popup error:', err);
+          if (onError) onError(err);
+        },
+      });
+    } else {
       throw new Error('Payment access credentials were not returned by payment service.');
     }
-
-    await openPaystackPopup({
-      publicKey,
-      accessCode,
-      reference: initReference,
-      email: payEmail,
-      amount: orderTotal,
-      currency: 'KES',
-      onSuccess: async (paystackCallbackRes) => {
-        const receiptNo = paystackCallbackRes?.reference || initReference;
-        try {
-          const verifyRes = await transactionApi.verify(receiptNo);
-          await onSuccess(receiptNo, verifyRes);
-        } catch (verifyErr: any) {
-          if (onError) {
-            onError(
-              verifyErr instanceof Error
-                ? verifyErr
-                : new Error(verifyErr?.message || 'Payment verification failed')
-            );
-          }
-        }
-      },
-      onClose: () => {
-        if (onClose) onClose();
-      },
-      onError: (err) => {
-        if (onError) onError(err);
-      },
-    });
   } catch (err: any) {
+    const backendMsg =
+      err?.response?.data?.error?.message ||
+      err?.response?.data?.message;
+    const details =
+      err?.response?.data?.error?.details ||
+      err?.response?.data?.details;
+
+    let message = backendMsg || err?.message || String(err);
+    if (Array.isArray(details) && details.length > 0) {
+      const detailStr = details
+        .map((d: any) => `${d.path ? d.path + ': ' : ''}${d.message}`)
+        .join(', ');
+      message = `${message} (${detailStr})`;
+    }
+
+    console.error('Payment initiation error:', err);
     if (onError) {
-      onError(err instanceof Error ? err : new Error(err?.message || String(err)));
-    } else {
-      console.error('retryOrderPaystackPayment error:', err);
+      onError(new Error(message));
     }
   }
 };

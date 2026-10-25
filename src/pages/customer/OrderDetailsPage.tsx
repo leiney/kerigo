@@ -23,6 +23,7 @@ import { reverseAddress } from './CustomerOrderPage';
 import { OrderStep } from '@/lib/types';
 import { useAuthStore } from '../../store/authStore';
 import { useQueryClient } from '@tanstack/react-query';
+import { ImageWithFallback } from '../../components/shared/ImageWithFallback';
 import { retryOrderPaystackPayment } from '../../lib/paystack';
 import { StatusModal } from '../../components/shared/StatusModal';
 
@@ -92,7 +93,15 @@ const OrderDetailsPage: React.FC = () => {
         deliveryTime: data.deliveryTime ?? '',
         address: data.address ?? 'No address provided',
         addressNote: data.addressNote ?? '',
-        rider: data.rider ?? null,
+        rider: (() => {
+          const rawRider = data.rider ?? data.extraData?.rider ?? null;
+          if (!rawRider) return null;
+          const rawRiderAvatar = rawRider.avatarURL || rawRider.avatarUrl || rawRider.avatar;
+          return {
+            ...rawRider,
+            avatarUrl: rawRiderAvatar ? returnImageUrl(String(rawRiderAvatar)) : undefined,
+          };
+        })(),
         items: itemsWithDetails,
         summary: data.summary ?? {
           subtotal: data.subTotal ?? 0,
@@ -362,7 +371,13 @@ const OrderDetailsPage: React.FC = () => {
         >
           <div className="flex items-start gap-2.5">
             <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center overflow-hidden">
-              <img src="/store.png" alt={orderDetails.storeName} className="w-full h-full object-cover" />
+              <ImageWithFallback
+                src="/store.png"
+                fallbackSrc="/store.png"
+                alt={orderDetails.storeName}
+                className="w-full h-full object-cover"
+                containerClassName="w-full h-full"
+              />
             </div>
             <div>
               <h3 className="font-bold text-sm leading-tight">{orderDetails.storeName}</h3>
@@ -458,45 +473,65 @@ const OrderDetailsPage: React.FC = () => {
         </motion.div>
 
         {/* --- Rider Card --- */}
-        {orderDetails.rider && (
-          <motion.div 
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm flex items-center justify-between"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gray-200 border border-white shadow-sm flex items-center justify-center text-sm font-bold text-foreground/80">
-                {orderDetails.rider.avatarUrl ? (
-                  <img src={orderDetails.rider.avatarUrl} alt={orderDetails.rider.name ?? 'Rider'} className="w-full h-full object-cover rounded-full" />
-                ) : (
-                  <span>{orderDetails.rider.name?.charAt(0).toUpperCase() ?? 'R'}</span>
-                )}
-              </div>
-              <div>
-                <p className="font-bold text-sm">{orderDetails.rider.name}</p>
-                <p className="text-[11px] text-foreground/50">{orderDetails.rider.role}</p>
-                <div className="flex items-center gap-1 mt-0.5">
-                  <span className="text-yellow-500 text-[10px]">★</span>
-                  <span className="text-[11px] font-bold">{orderDetails.rider.rating}</span>
-                  <span className="text-[10px] text-foreground/40">({orderDetails.rider.reviews} reviews)</span>
+        {(() => {
+          const rawStatus = (getLatestStatus(orderDetails) || 'new').toLowerCase();
+          const isOnTheWay = rawStatus === 'on_the_way' || rawStatus === 'on the way' || rawStatus === 'ongoing';
+          const riderName = orderDetails.rider?.name ?? orderDetails.extraData?.rider?.name ?? orderDetails.extraData?.rider?.fullName ?? '';
+          const hasAssignedRider = Boolean(riderName && riderName.trim() && riderName.trim().toLowerCase() !== 'your rider');
+          const shouldShowRider = hasAssignedRider && isOnTheWay;
+
+          if (!shouldShowRider) return null;
+
+          return (
+            <motion.div 
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+              className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm flex items-center justify-between"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gray-200 border border-white shadow-sm flex items-center justify-center text-sm font-bold text-foreground/80 overflow-hidden">
+                  {orderDetails.rider?.avatarUrl ? (
+                    <ImageWithFallback
+                      src={orderDetails.rider.avatarUrl}
+                      fallbackSrc="/placeholder-avatar.webp"
+                      alt={riderName || 'Rider'}
+                      className="w-full h-full object-cover"
+                      containerClassName="w-full h-full rounded-full"
+                    />
+                  ) : (
+                    <span>{riderName?.charAt(0).toUpperCase() ?? 'R'}</span>
+                  )}
+                </div>
+                <div>
+                  <p className="font-bold text-sm">{riderName}</p>
+                  <p className="text-[11px] text-foreground/50">{orderDetails.rider?.role || 'Your Rider'}</p>
+                  {orderDetails.rider?.rating != null && (
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="text-yellow-500 text-[10px]">★</span>
+                      <span className="text-[11px] font-bold">{orderDetails.rider.rating}</span>
+                      {orderDetails.rider?.reviews != null && (
+                        <span className="text-[10px] text-foreground/40">({orderDetails.rider.reviews} reviews)</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const riderPhone = orderDetails.rider?.phoneNo ?? orderDetails.extraData?.rider?.phoneNo ?? orderDetails.extraData?.customer?.phoneNo ?? '';
-                  if (riderPhone) window.location.href = `tel:${riderPhone}`;
-                }}
-                className="border-primary/30 text-primary h-10 px-4 rounded-lg gap-1.5 text-[11px] font-semibold"
-              >
-                <Phone className="w-3.5 h-3.5" /> Call
-              </Button>
-            </div>
-          </motion.div>
-        )}
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const riderPhone = orderDetails.rider?.phoneNo ?? orderDetails.extraData?.rider?.phoneNo ?? '';
+                    if (riderPhone) window.location.href = `tel:${riderPhone}`;
+                  }}
+                  className="border-primary/30 text-primary h-10 px-4 rounded-lg gap-1.5 text-[11px] font-semibold cursor-pointer"
+                >
+                  <Phone className="w-3.5 h-3.5" /> Call
+                </Button>
+              </div>
+            </motion.div>
+          );
+        })()}
 
         {/* --- Order Items --- */}
         <motion.div 
@@ -517,7 +552,13 @@ const OrderDetailsPage: React.FC = () => {
             {orderDetails.items.map((item : any) => (
               <div key={item.id} className="p-3 flex items-center gap-3">
                 <div className="w-10 h-10 bg-secondary rounded-lg overflow-hidden shrink-0">
-                  <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                  <ImageWithFallback
+                    src={item.imageUrl}
+                    fallbackSrc="/logo.png"
+                    alt={item.name}
+                    className="w-full h-full object-cover"
+                    containerClassName="w-full h-full"
+                  />
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center gap-1.5 mb-0.5">
@@ -605,10 +646,13 @@ const OrderDetailsPage: React.FC = () => {
         {/* --- Rider contact / tracking card --- */}
         <div className="bg-white rounded-2xl p-3 border border-border/50 shadow-sm space-y-4">
           {(() => {
-            const rawStatus = getLatestStatus(orderDetails).toLowerCase();
+            const rawStatus = (getLatestStatus(orderDetails) || 'new').toLowerCase();
             const isDelivered = rawStatus === 'delivered' || rawStatus === 'completed';
-            const riderName = orderDetails.rider?.name ?? orderDetails.extraData?.rider?.name ?? 'Your rider';
-            const riderPhone = orderDetails.rider?.phoneNo ?? orderDetails.extraData?.rider?.phoneNo  ?? '';
+            const isOnTheWay = rawStatus === 'on_the_way' || rawStatus === 'on the way' || rawStatus === 'ongoing';
+            const riderName = orderDetails.rider?.name ?? orderDetails.extraData?.rider?.name ?? orderDetails.extraData?.rider?.fullName ?? '';
+            const riderPhone = orderDetails.rider?.phoneNo ?? orderDetails.extraData?.rider?.phoneNo ?? '';
+            const hasAssignedRider = Boolean(riderName && riderName.trim() && riderName.trim().toLowerCase() !== 'your rider');
+            const shouldShowRider = hasAssignedRider && isOnTheWay;
             const riderInitial = riderName?.trim()?.charAt(0).toUpperCase() ?? 'R';
 
             return (
@@ -624,7 +668,7 @@ const OrderDetailsPage: React.FC = () => {
                     <p className="text-xs text-foreground/60 mt-1">
                       {isDelivered
                         ? 'Delivery completed successfully.'
-                        : 'Follow your rider in real time and see the latest delivery progress.'}
+                        : 'Follow your delivery in real time and see the latest progress.'}
                     </p>
                   </div>
                 </div>
@@ -633,36 +677,37 @@ const OrderDetailsPage: React.FC = () => {
                     onClick={() => {
                       navigate(`/customer/track-order/${orderDetails.orderID}`);
                     }}
-                    className="w-full bg-primary text-white rounded-2xl py-3 text-sm font-semibold"
+                    className="w-full bg-primary text-white rounded-2xl py-3 text-sm font-semibold cursor-pointer"
                     type="button"
                   >
                     Track order
                   </button>
                 )}
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-base">
-                      {riderInitial}
+                {shouldShowRider && (
+                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-border/50">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-base">
+                        {riderInitial}
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-foreground">{riderName}</p>
+                        <p className="text-xs text-foreground/60 mt-1">
+                          Active delivery rider
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-bold text-foreground">{riderName}</p>
-                      <p className="text-xs text-foreground/60 mt-1">
-                        {isDelivered ? 'Delivery completed' : 'Active delivery rider'}
-                      </p>
-                    </div>
+                    {riderPhone ? (
+                      <button
+                        onClick={() => {
+                          window.location.href = `tel:${riderPhone}`;
+                        }}
+                        className="rounded-2xl py-2 px-4 text-sm font-semibold bg-primary text-white cursor-pointer"
+                      >
+                        Call rider
+                      </button>
+                    ) : null}
                   </div>
-                  {!isDelivered && (
-                    <button
-                      disabled={!riderPhone}
-                      onClick={() => {
-                        if (riderPhone) window.location.href = `tel:${riderPhone}`;
-                      }}
-                      className={`rounded-2xl py-2 px-4 text-sm font-semibold ${riderPhone ? 'bg-primary text-white' : 'bg-border text-foreground/50 cursor-not-allowed'}`}
-                    >
-                      Call rider
-                    </button>
-                  )}
-                </div>
+                )}
               </>
             );
           })()}

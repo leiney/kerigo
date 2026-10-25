@@ -1,7 +1,7 @@
-import { UserProfile } from '@/src/types';
+import { UserProfile, UserProfileSection } from '@/src/types';
 import { axiosInstance, request } from './axios';
 import { buildProductFormData } from './products';
-import { buildFlattenedFormData } from '../src/lib/multipart';
+import { buildFlattenedFormData, appendFlattenedFormData } from '../src/lib/multipart';
 import type {
   AccountSettingsData,
   AddressItem,
@@ -114,13 +114,49 @@ export const authApi = {
   disableTwoFactor: async (payload: { otpCode?: string; recoveryCode?: string }): Promise<{ message: string }> => apiPost('/auth/2fa/disable/', payload),
   regenerateRecoveryCodes: async (otpCode: string): Promise<{ backupCodes: string[] }> => apiPost('/auth/2fa/recovery-codes/regenerate/', { otpCode }),
   
-  updateProfile: async (payload: UserProfilePatchPayload | Partial<UserProfile>) : Promise<UserProfile> => {
-    const response = await axiosInstance.patch<UserProfile>('/me', payload);
+  updateProfile: async (payload: UserProfilePatchPayload | Partial<UserProfile> | FormData) : Promise<UserProfile> => {
+    let formData: FormData;
+
+    if (payload instanceof FormData) {
+      formData = payload;
+    } else {
+      formData = new FormData();
+      const payloadObj = (payload || {}) as any;
+      const section = payloadObj.section;
+      const data = payloadObj.data !== undefined ? payloadObj.data : payload;
+
+      if (section !== undefined) {
+        formData.append('section', String(section));
+      }
+
+      if (data instanceof File || data instanceof Blob) {
+        if (section === UserProfileSection.Avatar) {
+          formData.append('data[avatar]', data);
+        } else if (section === UserProfileSection.OrganizationLogo) {
+          formData.append('data[logo]', data);
+          formData.append('data[avatar]', data);
+        } else {
+          formData.append(`data[${section || 'file'}]`, data);
+        }
+      } else if (data && typeof data === 'object') {
+        // Flatten fields strictly under data[key] (never at the same root level as section)
+        appendFlattenedFormData(formData, data, 'data');
+      } else if (data !== undefined && data !== null) {
+        formData.append('data', String(data));
+      }
+    }
+
+    const response = await axiosInstance.patch<UserProfile>('/me', formData);
     return response.data;
   },
   updateProfileSection: async (section: UserProfileSection, data: any) : Promise<UserProfile> => {
-    const response = await axiosInstance.patch<UserProfile>('/me', { section, data });
-    return response.data;
+    return authApi.updateProfile({ section, data });
+  },
+  updateAvatar: async (file: File | Blob) : Promise<UserProfile> => {
+    return authApi.updateProfile({ section: UserProfileSection.Avatar, data: file });
+  },
+  updateOrganizationLogo: async (file: File | Blob) : Promise<UserProfile> => {
+    return authApi.updateProfile({ section: UserProfileSection.OrganizationLogo, data: file });
   },
   changeLoggedInPassword: async (payload: PasswordPayload): Promise<{ message: string }> => {
     const response = await axiosInstance.post('/change-logged-in-password', payload as any);
@@ -251,8 +287,31 @@ export const transactionApi = {
 };
 
 export const profileApi = {
-  getPersonalInformation: customerApi.getPersonalInformation,
-  updatePersonalInformation: customerApi.updatePersonalInformation,
+  getPersonalInformation: async (): Promise<CustomerSettingsData['personalInformation']> => {
+    const profile = await authApi.getProfile();
+    const profileAny = profile as any;
+    const otherInfo = profileAny?.otherInfo || profileAny?.otherData || {};
+    return {
+      fullName: profileAny?.fullName ?? profileAny?.name ?? profileAny?.username ?? '',
+      phoneNumber: profileAny?.phoneNo ?? profileAny?.phone ?? '',
+      email: profileAny?.email ?? '',
+      dateOfBirth: profileAny?.dateOfBirth ?? otherInfo?.dateOfBirth ?? '',
+      gender: profileAny?.gender ?? otherInfo?.gender ?? '',
+    };
+  },
+  updatePersonalInformation: async (payload: Partial<CustomerSettingsData['personalInformation']>): Promise<CustomerSettingsData['personalInformation']> => {
+    await authApi.updateProfile({
+      section: UserProfileSection.Profile,
+      data: {
+        fullName: payload.fullName,
+        phoneNo: payload.phoneNumber,
+        email: payload.email,
+        dateOfBirth: payload.dateOfBirth,
+        gender: payload.gender,
+      },
+    });
+    return profileApi.getPersonalInformation();
+  },
 };
 
 export const settingsApi = {

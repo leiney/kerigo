@@ -21,8 +21,11 @@ export const HEADERS = {
 }; 
 
 
-export  function returnImageUrl(id?: string) {
+export function returnImageUrl(id?: string) {
   if (id) {
+    if (typeof id === 'string' && (id.startsWith('http') || id.startsWith('data:') || id.startsWith('/'))) {
+      return id;
+    }
     return `${BASE_URL}/resources/download/${id}?tenant-id=${TENANT_ID}`;
   }
   return '/logo.png'; // Default image if id is not provided

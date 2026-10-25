@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Button, Badge, Input, BottomSheet, Toggle } from '@stackloop/ui';
 import BottomNav from '../../components/BottomNav';
+import { useAuth } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
 import PullToRefresh from '../../components/PullToRefresh';
 import { ProductPayload, Store } from '@/lib/types';
@@ -302,12 +303,38 @@ export const ProductsDashboard: React.FC = () => {
   const [showDuplicateSheet, setShowDuplicateSheet] = useState(false);
   const [showDeleteSheet, setShowDeleteSheet] = useState(false);
 
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
 
   // Store selection state
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
   const [showStoreDropdown, setShowStoreDropdown] = useState(false);
+
+  const userAny = user as any;
+  const vendorFallbackLogo =
+    userAny?.avatarURL ||
+    userAny?.avatarUrl ||
+    userAny?.avatar ||
+    userAny?.otherInfo?.organizationInfo?.logoURL ||
+    userAny?.otherInfo?.organizationInfo?.logo ||
+    userAny?.organizationLogo ||
+    userAny?.logo;
+
+  const getStoreLogoUrl = (store?: Store | null) => {
+    const storeAny = store as any;
+    const storeLogoId =
+      storeAny?.logoURL ||
+      storeAny?.logoUrl ||
+      storeAny?.logo ||
+      storeAny?.storeLogo ||
+      storeAny?.image ||
+      storeAny?.imageURL ||
+      storeAny?.imageUrl ||
+      vendorFallbackLogo;
+
+    return storeLogoId ? returnImageUrl(storeLogoId) : '/store.png';
+  };
 
   const productsQuery = useQuery<ProductPayload[]>({
     queryKey: ['vendorProducts'],
@@ -427,7 +454,14 @@ export const ProductsDashboard: React.FC = () => {
           >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-green-100 overflow-hidden shrink-0 flex items-center justify-center">
-                <img src="/store.png" alt={selectedStore?.storeName ?? "Store"} className="w-full h-full object-cover" />
+                <img
+                  src={getStoreLogoUrl(selectedStore)}
+                  alt={selectedStore?.storeName ?? "Store"}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = '/store.png';
+                  }}
+                />
               </div>
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-[13px]">{selectedStore?.storeName ?? "Unknown"}</span>
@@ -457,7 +491,14 @@ export const ProductsDashboard: React.FC = () => {
                   className={`px-4 py-3 text-xs font-semibold cursor-pointer hover:bg-gray-50 flex items-center justify-between ${selectedStore?.storeName === store.storeName ? 'text-primary bg-primary/5' : 'text-foreground'}`}
                 >
                   <div className="flex items-center gap-2">
-                    <img src="/store.png" alt={store.storeName} className="w-6 h-6 rounded-full object-cover" />
+                    <img
+                      src={getStoreLogoUrl(store)}
+                      alt={store.storeName}
+                      className="w-6 h-6 rounded-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/store.png';
+                      }}
+                    />
                     <span>{store.storeName}</span>
                   </div>
                   <span className="text-[10px] text-foreground/40">{store.cityTown}</span>

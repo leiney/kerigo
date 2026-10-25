@@ -12,6 +12,8 @@ export enum UserProfileSection {
     Documents = 'documents',
     Payout = 'payout',
     Location = 'location',
+    OrganizationLogo = 'logo',
+    Avatar = 'avatar',
 }
 
 export interface UserProfilePatchPayload {
@@ -26,6 +28,7 @@ export interface UserProfile {
   avatar?: string;
   fullName?: string;
   avatarUrl?: string;
+  avatarURL?: string;
   token?: string;
   phoneNo?: string;
   username?: string;

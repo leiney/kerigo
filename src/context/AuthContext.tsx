@@ -25,6 +25,7 @@ const readStoredAuth = (): StoredAuth => {
   if (storedUser) {
     try {
       const parsed = JSON.parse(storedUser) as Record<string, any> & { userType?: UserRole };
+      const avatarVal = parsed.avatarURL ?? parsed.avatarUrl ?? parsed.avatar;
       user = {
         id: parsed.id,
         fullName: parsed.fullName ?? parsed.name ?? parsed.username ?? parsed.displayName,
@@ -34,8 +35,9 @@ const readStoredAuth = (): StoredAuth => {
         phone: parsed.phone ?? parsed.phoneNo,
         phoneNo: parsed.phoneNo ?? parsed.phone,
         userType: (parsed.userType as UserRole) ?? (parsed.userType ?? 'customer'),
-        avatar: parsed.avatar ?? parsed.avatarUrl,
-        avatarUrl: parsed.avatarUrl ?? parsed.avatar,
+        avatar: avatarVal,
+        avatarUrl: avatarVal,
+        avatarURL: avatarVal,
         token: parsed.token ?? undefined,
         extraData: parsed.extraData,
       } as UserProfile;
@@ -58,6 +60,7 @@ const readStoredUser = (): UserProfile | null => {
 
   try {
     const parsed = JSON.parse(storedUser) as UserProfile & { userType?: UserRole };
+    const avatarVal = (parsed as any).avatarURL ?? parsed.avatarUrl ?? parsed.avatar;
     return {
       id: parsed.id,
       name: (parsed as any).name,
@@ -66,9 +69,10 @@ const readStoredUser = (): UserProfile | null => {
       phone: (parsed as any).phone ?? parsed.phoneNo,
       phoneNo: (parsed as any).phoneNo ?? (parsed as any).phone,
       userType: parsed.userType ?? parsed.userType,
-      avatar: parsed.avatar ?? parsed.avatarUrl,
-      avatarUrl: parsed.avatarUrl ?? parsed.avatar,
-      extraData: parsed.extraData || parsed.otherInfo || parsed.otherData,
+      avatar: avatarVal,
+      avatarUrl: avatarVal,
+      avatarURL: avatarVal,
+      extraData: parsed.extraData || (parsed as any).otherInfo || (parsed as any).otherData,
     } as UserProfile;
   } catch {
     return null;
@@ -137,19 +141,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = ({ token: nextToken, user: nextUser }: { token: string; user: UserProfile }) => {
+    const nextUserAny = nextUser as any;
+    const avatarVal = nextUserAny?.avatarURL ?? nextUser?.avatarUrl ?? nextUser?.avatar;
+    const normalizedUser = {
+      ...nextUser,
+      avatar: avatarVal,
+      avatarUrl: avatarVal,
+      avatarURL: avatarVal,
+    };
     localStorage.setItem(TOKEN_KEY, nextToken);
-    localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+    localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
     setToken(nextToken);
-    setUser(nextUser);
+    setUser(normalizedUser);
     setIsAuthenticated(true);
-    useAuthStore.getState().setUser(nextUser);
+    useAuthStore.getState().setUser(normalizedUser);
     registerPushNotifications();
   };
 
   const updateUser = (updatedUser: UserProfile) => {
-    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
-    setUser(updatedUser);
-    useAuthStore.getState().setUser(updatedUser);
+    const updatedAny = updatedUser as any;
+    const avatarVal = updatedAny?.avatarURL ?? updatedUser?.avatarUrl ?? updatedUser?.avatar;
+    const normalizedUser = {
+      ...updatedUser,
+      avatar: avatarVal,
+      avatarUrl: avatarVal,
+      avatarURL: avatarVal,
+    };
+    localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
+    setUser(normalizedUser);
+    useAuthStore.getState().setUser(normalizedUser);
   };
 
   const logout = () => {

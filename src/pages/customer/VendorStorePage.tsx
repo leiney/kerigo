@@ -13,6 +13,7 @@ import { selectCartCount, selectCartTotal, useCartStore } from '../../store/cart
 import { VendorsApi } from '../../../lib/api';
 import type { VendorStoreData, VendorMenuItem, LocationDetails } from '../../../lib/types';
 import { returnImageUrl } from '../../../config';
+import { ImageWithFallback } from '../../components/shared/ImageWithFallback';
 
 export const VendorStorePage: React.FC = () => {
   const navigate = useNavigate();
@@ -55,6 +56,20 @@ export const VendorStorePage: React.FC = () => {
     if (!details) return null;
 
     const detailsVendorID = details?.vendorID ?? details?.id ?? (details as any)?.vendorId ?? activeVendorId;
+    const storeLogoId =
+      details.logoURL ||
+      details.logoUrl ||
+      details.logo ||
+      details.storeLogo ||
+      details.avatarURL ||
+      details.avatarUrl ||
+      details.avatar ||
+      details.organizationLogo ||
+      details.otherInfo?.organizationInfo?.logoURL ||
+      details.otherInfo?.organizationInfo?.logo ||
+      details.organizationInfo?.logoURL ||
+      details.organizationInfo?.logo;
+
     return {
       vendor: {
         id: detailsVendorID,
@@ -64,7 +79,7 @@ export const VendorStorePage: React.FC = () => {
         isOpen: details.available !== undefined ? details.available : (details.online || false),
         rating: details.rating || 4.5,
         reviews: details.reviewCount ? `${details.reviewCount}` : '10+',
-        logoUrl: returnImageUrl(details.logoURL || details.logoUrl),
+        logoUrl: returnImageUrl(storeLogoId),
       },
       categories: (details.categories || []).map((cat: any) => ({
         name: cat.name,
@@ -214,11 +229,15 @@ export const VendorStorePage: React.FC = () => {
 
         {/* Row 2: Vendor Logo & Name */}
         <div className="flex items-center gap-3 mb-1.5">
-          <img 
-            src={vendor?.logoUrl ?? '/kfc.png'} 
-            alt={vendor?.name ?? 'Vendor'} 
-            className="w-14 h-14 rounded-full object-cover border border-border shadow-sm bg-white" 
-          />
+          <div className="w-14 h-14 rounded-full overflow-hidden border border-border shadow-sm bg-white shrink-0">
+            <ImageWithFallback 
+              src={vendor?.logoUrl || '/logo.png'} 
+              fallbackSrc="/logo.png"
+              alt={vendor?.name ?? 'Vendor'} 
+              className="w-full h-full object-cover" 
+              containerClassName="w-full h-full rounded-full"
+            />
+          </div>
           <div>
             <h2 className="text-xl font-bold text-foreground leading-tight">{vendor?.name ?? 'Vendor'}</h2>
             <p className="text-xs text-foreground/50 font-medium mt-0.5">{vendor?.category ?? 'Fast Food'} • {vendor?.time ?? '25-30 min'}</p>
@@ -300,7 +319,13 @@ export const VendorStorePage: React.FC = () => {
                   className="w-full flex items-center gap-3 rounded-xl border border-border/60 px-3 py-2 text-left hover:bg-primary/5 transition-colors"
                 >
                   <div className="h-12 w-12 rounded-lg overflow-hidden bg-secondary shrink-0">
-                    <img src={item.imageUrl} alt={item.name} className="h-full w-full object-cover" />
+                    <ImageWithFallback
+                      src={item.imageUrl}
+                      fallbackSrc="/logo.png"
+                      alt={item.name}
+                      className="h-full w-full object-cover"
+                      containerClassName="w-full h-full"
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-bold text-sm text-foreground truncate">{item.name}</p>
@@ -332,7 +357,13 @@ export const VendorStorePage: React.FC = () => {
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden ${
                 activeCategory === cat.name ? 'bg-primary/10' : 'bg-secondary'
               }`}>
-                <img src={cat.imageUrl} alt={cat.name} className="w-full h-full object-contain" />
+                <ImageWithFallback
+                  src={cat.imageUrl}
+                  fallbackSrc="/logo.png"
+                  alt={cat.name}
+                  className="w-full h-full object-contain"
+                  containerClassName="w-full h-full"
+                />
               </div>
               <span className={`text-[11px] font-bold ${activeCategory === cat.name ? 'text-primary' : ''}`}>
                 {cat.name}
@@ -376,7 +407,13 @@ export const VendorStorePage: React.FC = () => {
                 >
                   {/* Item Image */}
                   <div className="w-22 h-22 rounded-2xl border border-border overflow-hidden shrink-0 bg-secondary">
-                    <img src={item.imageUrl} alt={item.name} className="w-full h-full object-contain" />
+                    <ImageWithFallback
+                      src={item.imageUrl}
+                      fallbackSrc="/logo.png"
+                      alt={item.name}
+                      className="w-full h-full object-contain"
+                      containerClassName="w-full h-full"
+                    />
                   </div>
 
                   {/* Item Details */}

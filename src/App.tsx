@@ -283,6 +283,8 @@ export default function App() {
           <Route path="/vendor/products/add-store" element={protectVendor(<AddStoreDashboardPage />)} />
 
           <Route path="/vendor/location-picker" element={<StoreLocationPicker />} />
+          <Route path="/location-picker" element={<StoreLocationPicker />} />
+          <Route path="/customer/location-picker" element={<StoreLocationPicker />} />
           
           <Route path='/vendor/dashboard' element={protectVendor(<VendorDashboard />)} />
           <Route path='/vendor/mark-as-ready-assign-rider' element={protectVendor(<MarkAsReadyAssignRider />)} />

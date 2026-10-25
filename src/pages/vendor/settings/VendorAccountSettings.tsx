@@ -54,7 +54,20 @@ export const VendorAccountSettings: React.FC = () => {
   const phoneNumber = profileAny?.phoneNo ?? profileAny?.phone ?? '';
   const accountType = profileAny?.accountType ?? 'individual';
 
-  const avatarId = profileAny?.avatarUrl ?? profileAny?.avatar ?? '';
+  const avatarId =
+    profileAny?.avatarURL ??
+    profileAny?.avatarUrl ??
+    profileAny?.avatar ??
+    profileAny?.otherInfo?.organizationInfo?.logoURL ??
+    profileAny?.otherInfo?.organizationInfo?.logo ??
+    profileAny?.organizationInfo?.logoURL ??
+    profileAny?.organizationInfo?.logo ??
+    profileAny?.organizationLogo ??
+    profileAny?.logo ??
+    profileAny?.logoURL ??
+    profileAny?.otherInfo?.organizationLogo ??
+    profileAny?.otherInfo?.logo ??
+    '';
   const avatarUrl = avatarId
     ? (String(avatarId).startsWith('http') || String(avatarId).startsWith('/')
       ? String(avatarId)
@@ -175,7 +188,10 @@ export const VendorAccountSettings: React.FC = () => {
 
       <div className="px-4 space-y-5">
         {/* --- Profile Card --- */}
-        <div className="w-full bg-white rounded-2xl p-4 border border-border/50 shadow-sm flex items-center gap-4 text-left">
+        <button
+          onClick={() => navigate('/vendor/settings/personal')}
+          className="w-full bg-white rounded-2xl p-4 border border-border/50 shadow-sm flex items-center gap-4 text-left hover:bg-secondary/30 transition-colors"
+        >
           <div className="w-14 h-14 rounded-full bg-secondary overflow-hidden shrink-0 border border-border/50">
             {avatarUrl ? (
               <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
@@ -192,7 +208,8 @@ export const VendorAccountSettings: React.FC = () => {
               <CheckCircle className="w-3 h-3 fill-current" /> {accountType} vendor
             </span>
           </div>
-        </div>
+          <ChevronRight className="w-5 h-5 text-foreground/30" />
+        </button>
 
         {/* --- Profile Options --- */}
         <div>

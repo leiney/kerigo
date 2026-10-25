@@ -1,23 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   FileSpreadsheet,
   Globe,
-  Briefcase
+  Briefcase,
+  Camera,
+  AlertCircle,
 } from 'lucide-react';
 import { Input, Button, Select } from '@stackloop/ui';
 import BottomNav from '../../../components/BottomNav';
 import CustomSettingsHeader from '@/src/components/layout/CustomSettingsHeader';
 import { authApi } from '../../../../lib/api';
+import { useAuth } from '../../../context/AuthContext';
 import { UserProfile, UserProfileSection } from '../../../types';
 import { OrganizationInfo, BusinessType } from '../../../../lib/types';
 import { businessTypeOptions } from '../../../lib/vendorOnboarding';
+import { BASE_URL, TENANT_ID } from '@/config';
 
 const CACHE_KEY = 'vendor_profile_cache';
 
 export const VendorOrganizationDetails: React.FC = () => {
   const navigate = useNavigate();
+  const { updateUser } = useAuth();
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
   const [profile, setProfile] = useState<UserProfile | null>(() => {
     const cached = localStorage.getItem(CACHE_KEY);
     return cached ? JSON.parse(cached) : null;
@@ -26,6 +33,9 @@ export const VendorOrganizationDetails: React.FC = () => {
     return !localStorage.getItem(CACHE_KEY);
   });
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
   const [formData, setFormData] = useState<OrganizationInfo>(() => {
     const cached = localStorage.getItem(CACHE_KEY);
     if (cached) {
@@ -68,10 +78,35 @@ export const VendorOrganizationDetails: React.FC = () => {
     fetchProfile();
   }, []);
 
+  const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setUploadingLogo(true);
+      setErrorMsg('');
+
+      const previewUrl = URL.createObjectURL(file);
+      setProfile((prev: any) => (prev ? { ...prev, organizationLogo: previewUrl, logo: previewUrl } : null));
+
+      await authApi.updateOrganizationLogo(file);
+      const freshData = await authApi.getProfile();
+      setProfile(freshData);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(freshData));
+      updateUser(freshData);
+    } catch (err: any) {
+      console.error('Failed to update organization logo:', err);
+      setErrorMsg(err?.message || 'Failed to update organization logo. Please try again.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!profile) return;
     try {
       setSaving(true);
+      setErrorMsg('');
       const updatedProfile = {
         ...profile,
         organizationInfo: formData,
@@ -85,10 +120,12 @@ export const VendorOrganizationDetails: React.FC = () => {
 
       const freshData = await authApi.getProfile();
       localStorage.setItem(CACHE_KEY, JSON.stringify(freshData));
+      updateUser(freshData);
 
       navigate('/vendor/profile');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to update organization details:', error);
+      setErrorMsg(error?.message || 'Failed to update organization details. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -97,6 +134,24 @@ export const VendorOrganizationDetails: React.FC = () => {
   const handleCancel = () => {
     navigate('/vendor/profile');
   };
+
+  const profileAny = profile as any;
+  const logoId =
+    profileAny?.otherInfo?.organizationInfo?.logoURL ??
+    profileAny?.otherInfo?.organizationInfo?.logo ??
+    profileAny?.organizationInfo?.logoURL ??
+    profileAny?.organizationInfo?.logo ??
+    profileAny?.organizationLogo ??
+    profileAny?.logo ??
+    profileAny?.logoURL ??
+    profileAny?.otherInfo?.organizationLogo ??
+    profileAny?.otherInfo?.logo ??
+    '';
+  const logoUrl = logoId
+    ? (String(logoId).startsWith('http') || String(logoId).startsWith('/')
+      ? String(logoId)
+      : `${BASE_URL}/resources/download/${logoId}?tenant-id=${TENANT_ID}`)
+    : '';
 
   if (loading) {
     return (
@@ -134,6 +189,52 @@ export const VendorOrganizationDetails: React.FC = () => {
       />
 
       <div className="px-4 space-y-6">
+        {errorMsg && (
+          <div className="bg-error/10 border border-error/20 rounded-xl p-3 flex items-center gap-2 text-xs text-error">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* --- Organization Logo Section --- */}
+        <div className="flex flex-col items-center pt-2">
+          <div className="relative">
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleLogoChange}
+            />
+            <div className="w-24 h-24 rounded-2xl bg-secondary overflow-hidden border-2 border-border flex items-center justify-center shadow-sm">
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt="Organization Logo"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Building2 className="w-10 h-10 text-primary/60" />
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => logoInputRef.current?.click()}
+              disabled={uploadingLogo}
+              className="absolute -bottom-1 -right-1 w-8 h-8 bg-primary rounded-full flex items-center justify-center border-2 border-white shadow-sm hover:scale-105 transition-transform"
+            >
+              {uploadingLogo ? (
+                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Camera className="w-4 h-4 text-white" />
+              )}
+            </button>
+          </div>
+          <p className="text-xs font-semibold text-primary mt-3">
+            {uploadingLogo ? 'Updating Logo...' : 'Organization Logo'}
+          </p>
+        </div>
+
         {/* --- Form Fields --- */}
         <div className="space-y-4 bg-white rounded-2xl p-4 border border-border/50 shadow-sm">
           {/* Company/Organization Name */}

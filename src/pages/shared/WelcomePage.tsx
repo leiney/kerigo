@@ -29,7 +29,17 @@ export const WelcomePage: React.FC = () => {
         name: v.vendorName || v.name || 'Vendor',
         category: 'Local Vendor',
         time: v.distanceText || v.durationText || '25-30 min',
-        logoUrl: returnImageUrl(v.logoURL || v.logoUrl),
+        logoUrl: returnImageUrl(
+          v.logoURL ||
+          v.logoUrl ||
+          v.logo ||
+          v.avatarURL ||
+          v.avatarUrl ||
+          v.avatar ||
+          v.organizationLogo ||
+          v.otherInfo?.organizationInfo?.logoURL ||
+          v.otherInfo?.organizationInfo?.logo
+        ),
       }));
     },
   });
