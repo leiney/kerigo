@@ -134,7 +134,6 @@ export const authApi = {
           formData.append('data[avatar]', data);
         } else if (section === UserProfileSection.OrganizationLogo) {
           formData.append('data[logo]', data);
-          formData.append('data[avatar]', data);
         } else {
           formData.append(`data[${section || 'file'}]`, data);
         }

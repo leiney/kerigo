@@ -20,7 +20,7 @@ const CACHE_KEY = 'vendor_profile_cache';
 
 export const VendorPersonalInformation: React.FC = () => {
   const navigate = useNavigate();
-  const { updateUser } = useAuth();
+  const { updateUser, user: authUser } = useAuth();
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -112,16 +112,26 @@ export const VendorPersonalInformation: React.FC = () => {
       setErrorMsg('');
 
       const previewUrl = URL.createObjectURL(file);
-      setProfile((prev) => (prev ? { ...prev, avatarUrl: previewUrl } : null));
+      setProfile((prev) => (prev ? { ...prev, avatarUrl: previewUrl, logo: previewUrl, logoUrl: previewUrl, organizationLogo: previewUrl } : null));
 
-      await authApi.updateAvatar(file);
+      const activeProfile = (profile || authUser) as any;
+      const isOrganisation =
+        activeProfile?.accountType === 'organisation' ||
+        activeProfile?.accountType === 'organization';
+
+      if (isOrganisation) {
+        await authApi.updateOrganizationLogo(file);
+      } else {
+        await authApi.updateAvatar(file);
+      }
+
       const freshData = await authApi.getProfile();
       setProfile(freshData);
       localStorage.setItem(CACHE_KEY, JSON.stringify(freshData));
       updateUser(freshData);
     } catch (err: any) {
-      console.error('Failed to update vendor avatar:', err);
-      setErrorMsg(err?.message || 'Failed to update avatar. Please try again.');
+      console.error('Failed to update vendor photo:', err);
+      setErrorMsg(err?.message || 'Failed to update photo. Please try again.');
     } finally {
       setUploadingAvatar(false);
     }
@@ -131,8 +141,24 @@ export const VendorPersonalInformation: React.FC = () => {
     navigate('/vendor/profile');
   };
 
-  const profileAny = profile as any;
-  const avatarId = profileAny?.avatarURL ?? profileAny?.avatarUrl ?? profileAny?.avatar ?? '';
+  const profileAny = (profile || authUser) as any;
+  const isOrganisation =
+    profileAny?.accountType === 'organisation' ||
+    profileAny?.accountType === 'organization';
+  const avatarId =
+    profileAny?.avatarURL ??
+    profileAny?.avatarUrl ??
+    profileAny?.avatar ??
+    profileAny?.otherInfo?.organizationInfo?.logoURL ??
+    profileAny?.otherInfo?.organizationInfo?.logo ??
+    profileAny?.organizationInfo?.logoURL ??
+    profileAny?.organizationInfo?.logo ??
+    profileAny?.organizationLogo ??
+    profileAny?.logo ??
+    profileAny?.logoURL ??
+    profileAny?.otherInfo?.organizationLogo ??
+    profileAny?.otherInfo?.logo ??
+    '';
   const avatarUrl = avatarId
     ? (String(avatarId).startsWith('http') || String(avatarId).startsWith('/')
       ? String(avatarId)
@@ -213,7 +239,7 @@ export const VendorPersonalInformation: React.FC = () => {
             </button>
           </div>
           <p className="text-xs font-semibold text-primary mt-3">
-            {uploadingAvatar ? 'Updating Photo...' : 'Profile Photo'}
+            {uploadingAvatar ? (isOrganisation ? 'Updating Logo...' : 'Updating Photo...') : (isOrganisation ? 'Organization Logo' : 'Profile Photo')}
           </p>
         </div>
 
